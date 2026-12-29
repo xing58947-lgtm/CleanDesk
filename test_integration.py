@@ -38,3 +38,16 @@ class Integration(unittest.TestCase):
         core.KEYWORDS.clear()
         core.load_rules()
         self.assertEqual(core.category('作业.pdf'),'作业')
+
+    def test_windows_case_collision(self):
+        import ntpath
+        src = self.root/'Slides.pdf'
+        src.write_bytes(b'new')
+        dst = core.destination(self.root,'文档',True)/'slides.PDF'
+        dst.write_bytes(b'old')
+        with patch.object(core.os.path,'normcase',ntpath.normcase):
+            plan = core.scan(self.root)
+            self.assertEqual(plan.items[0].problem,'同名，跳过')
+            self.assertEqual(core.organize(plan,{src.name}),(0,[]))
+        self.assertEqual(dst.read_bytes(),b'old')
+        self.assertEqual(src.read_bytes(),b'new')

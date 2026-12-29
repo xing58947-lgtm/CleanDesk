@@ -9,13 +9,14 @@ class Task:
             raise ValueError("请选择有效间隔")
         self.folder = plan.root
         self.identity = plan.identity
-        self.rules = core.RULES.copy()
+        self.rules = tuple(core.RULES.items())
+        self.keywords = core.KEYWORDS.copy()
         self.auto = auto
         self.minutes = minutes
         self.next_run = time.monotonic() + minutes*60
 
     def check(self):
-        if self.rules != core.RULES:
+        if self.rules != tuple(core.RULES.items()) or self.keywords != core.KEYWORDS:
             raise ValueError("分类规则已变化，请重新设置定时任务")
         if core.check_root(self.folder) != self.identity:
             raise ValueError("目标文件夹已更换，请重新选择")

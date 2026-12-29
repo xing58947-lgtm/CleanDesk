@@ -53,3 +53,10 @@ class TestTimer(unittest.TestCase):
     def test_invalid_interval(self):
         with self.assertRaises(ValueError):
             Task(self.plan,0,True)
+
+    def test_changed_keywords_stop_auto_move(self):
+        task = Task(self.plan, 1, True)
+        with patch.dict(core.KEYWORDS, {"图片": ("旧文档",)}):
+            with self.assertRaises(ValueError):
+                task.check()
+        self.assertTrue(self.old.exists())

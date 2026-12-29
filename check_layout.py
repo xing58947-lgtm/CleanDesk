@@ -33,8 +33,7 @@ def check():
             app.close()
 
 
-if __name__ == "__main__":
-    check()
+
 
 def template_check():
     from tkinter import ttk
@@ -65,5 +64,34 @@ def template_check():
             app.close()
 
 
-if __name__ == '__main__':
+def scrolling_check():
+    with tempfile.TemporaryDirectory() as tmp, patch.object(core, "STATE", Path(tmp)/"state"), patch.object(core, "DEMO", Path(tmp)/"files"):
+        core.DEMO.mkdir()
+        for n in range(1200):
+            (core.DEMO/f"file-{n:04d}.txt").touch()
+        root=tk.Tk()
+        app=App(root)
+        try:
+            root.geometry("1020x754")
+            root.update()
+            assert len(app.visible)==1200 and len(app.list.find_all())<500
+            app.list.yview_moveto(1)
+            root.update()
+            last=app.visible[-1].name
+            assert last in [app.list.itemcget(i,'text') for i in app.list.find_all() if app.list.type(i)=='text']
+            y=int(1199*48+24-app.list.canvasy(0))
+            app.list.event_generate("<Button-1>", x=32, y=y)
+            root.update()
+            assert last not in app.chosen and len(app.chosen)==1199
+            app.query.set("file-0000")
+            root.update()
+            assert app.at(24).name=="file-0000.txt"
+            print("Large list scroll, selection and filter passed")
+        finally:
+            app.close()
+
+
+if __name__ == "__main__":
+    check()
     template_check()
+    scrolling_check()

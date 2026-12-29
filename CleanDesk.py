@@ -1,4 +1,4 @@
-"""CleanDesk 1.1.0-rc.1 · 本地桌面整理助手。用 python CleanDesk.py 启动。"""
+"""CleanDesk 1.1.0-rc.2 · 本地桌面整理助手。用 python CleanDesk.py 启动。"""
 import ctypes
 import os
 from pathlib import Path
@@ -113,7 +113,7 @@ class App:
         self.busy = False
         self.task=self.alarm=self.tray=None
         self.last=""
-        root.title("CleanDesk 1.1.0-rc.1   ·   桌面整理助手")
+        root.title("CleanDesk 1.1.0-rc.2   ·   桌面整理助手")
         pick_font(root)
         # Physical pixels per 96-dpi unit; >1 on high-DPI Windows displays.
         try:
@@ -317,7 +317,7 @@ class App:
         top.pack(fill="x",padx=24,pady=(20,12))
         tk.Label(top,image=self.logo,bg=BG,bd=0).pack(side="left",padx=(0,12))
         self.label(top,"设置中心",size=22,bold=True).pack(side="left")
-        self.label(top,"CleanDesk   /   1.1.0-rc.1",MUTED,13).pack(side="right")
+        self.label(top,"CleanDesk   /   1.1.0-rc.2",MUTED,13).pack(side="right")
         reason="仅支持 Windows"
         try:
             startup=prefs.startup_state()
@@ -563,7 +563,13 @@ class App:
         view.pack(fill="both",expand=True)
         self.list = tk.Canvas(view,bg=PAPER,highlightthickness=0,bd=0,yscrollincrement=24)
         scrollbar = ttk.Scrollbar(view,orient="vertical",command=self.list.yview)
-        self.list.config(yscrollcommand=scrollbar.set)
+        self.visible=[]
+        self.drawn_range=None
+        def scroll_changed(first,last):
+            scrollbar.set(first,last)
+            if self.visible:
+                self.draw_rows()
+        self.list.config(yscrollcommand=scroll_changed)
         scrollbar.pack(side="right",fill="y")
         self.list.pack(fill="both",expand=True)
         self.layout_key=None
@@ -828,7 +834,7 @@ class App:
             else:
                 hi=middle
         if tail:
-            return "…"+text[-lo:]
+            return "…"+(text[-lo:] if lo else "")
         return text[:lo]+"…"
 
     def show_path(self):
@@ -943,7 +949,7 @@ class App:
         c=self.header
         w=c.winfo_width()
         c.delete("all")
-        for index,(x,title) in enumerate([(58,"文件名"),(w-364,"大小"),(w-235,"目标分类")]):
+        for index,(x,title) in enumerate([(58,"文件名"),(w-364,"大小"),(w-235,"归档至")]):
             active=index==self.sort_by
             mark=("  ↓" if self.descending else "  ↑") if active else "  ↕"
             c.create_text(x,17,text=title+mark,font=self.meta,anchor="w",fill=BLUE if active else MUTED)
@@ -976,7 +982,22 @@ class App:
             if self.query.get().strip():
                 hint="清空搜索框查看全部文件。"
             c.create_text(w//2,h//2+17,text=hint,font=self.body,fill=MUTED)
-        for n,item in enumerate(rows):
+        self.drawn_range=None
+        if rows:
+            self.draw_rows()
+
+    def draw_rows(self):
+        # Keep a small buffer above and below the viewport, even on large desktops.
+        c=self.list
+        w,h=c.winfo_width(),c.winfo_height()
+        start=max(0,int(c.canvasy(0)//48)-2)
+        end=min(len(self.visible),int(c.canvasy(h)//48)+3)
+        if self.drawn_range==(start,end,w):
+            return
+        self.drawn_range=(start,end,w)
+        c.delete("all")
+        for n in range(start,end):
+            item=self.visible[n]
             y=24+n*48
             selected=item.name in self.chosen
             color=COLORS.get(item.group,BLUE)
@@ -999,8 +1020,7 @@ class App:
             if item.problem:
                 put(w-235,item.problem,"#FFB581" if self.dark else "#9F510D")
             else:
-                put(w-235,core.BOX+"  /",MUTED,self.meta)
-                x=w-235+self.meta.measure(core.BOX+"  /")+12
+                x=w-235
                 name=self.shorten(item.group,max(40,w-x-29),font=self.badge)
                 width=self.badge.measure(name)+18
                 tint="#"+"".join(f"{round(a*.13+b*.87)//257:02x}" for a,b in zip(c.winfo_rgb(color),c.winfo_rgb(PAPER)))

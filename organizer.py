@@ -95,7 +95,7 @@ def safe_folder(path):
 def check_root(root):
     key = safe_folder(root)
     path = root.resolve(strict=True)
-    if path == path.parent or path in (APP, STATE) or path.name == BOX or (path / ".git").exists():
+    if path == path.parent or path in (APP, STATE) or os.path.normcase(path.name) == os.path.normcase(BOX) or (path / ".git").exists():
         raise OSError("请选桌面或普通资料文件夹，跳过磁盘根目录、归档目录、程序目录和 Git 仓库根目录。")
     return key
 
@@ -173,7 +173,7 @@ def archive_occupancy(root):
             continue
         try:
             with os.scandir(folder) as entries:
-                folders[group] = {entry.name for entry in entries}
+                folders[group] = {os.path.normcase(entry.name) for entry in entries}
         except OSError:
             folders[group] = None
     return False, folders
@@ -195,7 +195,7 @@ def destination_problem(root, group, name, box_bad, folders):
     names = folders[group]
     if names is None:
         return "目录不可用"
-    if name in names:
+    if os.path.normcase(name) in names:
         return "同名，跳过"
     return ""
 
