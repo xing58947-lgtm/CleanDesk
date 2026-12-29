@@ -10,9 +10,15 @@
 
 [下载源码 ZIP](https://github.com/xing58947-lgtm/CleanDesk/archive/refs/heads/main.zip) · [使用指南](docs/guide.md) · [反馈问题](https://github.com/xing58947-lgtm/CleanDesk/issues)
 
-![课程学习模板下的示例桌面](docs/preview.png)
+## 15 秒看懂整理与撤销
 
-*图中使用了「课程学习」模板。首次启动默认按日常文件类型分类。*
+保留桌面上的「续航对比.svg」，把另外 7 个文件按类型归档，再用「撤销上次」将它们移回原位。
+
+[![CleanDesk 操作演示，依次展示勾选、确认归档和撤销](docs/demo.gif)](https://github.com/xing58947-lgtm/CleanDesk/raw/refs/heads/main/docs/CleanDesk-demo.mp4)
+
+[下载清晰版 MP4（15 秒，约 338 KB）](https://github.com/xing58947-lgtm/CleanDesk/raw/refs/heads/main/docs/CleanDesk-demo.mp4) · [查看静态预览](docs/preview.png)
+
+演示使用自带的示例文件，录制环境为 Linux。Windows 上的系统对话框和路径样式会有差异。
 
 ## 第一次使用
 
@@ -30,7 +36,23 @@
 | 了解文件占用 | 按 Ctrl+T 查看筛选结果的数量和总大小 |
 | 处理刚下载的几份文档 | 从资源管理器拖入同一目录下的文件，核对勾选项后整理 |
 
-[完整指南](docs/guide.md) · [深色界面](docs/dark.png) · [构建与发布检查](docs/release.md)
+## 按自己的习惯整理
+
+| [分类模板](docs/templates.png) | [文件类型统计](docs/statistics.png) |
+| --- | --- |
+| [![课程学习模板中的课件、作业和实验数据分类](docs/templates.png)](docs/templates.png) | [![按类型查看文件数量和占用空间](docs/statistics.png)](docs/statistics.png) |
+| 选择「课程学习」，再按需要调整扩展名和关键词优先选项。 | 按 Ctrl+T 查看各类文件的数量和大小，搜索后可单独统计匹配项。 |
+
+<details>
+<summary>对比浅色与深色界面</summary>
+
+| 浅色 | 深色 |
+| --- | --- |
+| [![浅色整理预览](docs/preview.png)](docs/preview.png) | [![深色整理预览](docs/dark.png)](docs/dark.png) |
+
+</details>
+
+[完整指南](docs/guide.md) · [构建与发布检查](docs/release.md)
 
 ## 这次更新
 
