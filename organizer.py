@@ -36,15 +36,48 @@ IGNORED = stat.FILE_ATTRIBUTE_HIDDEN | stat.FILE_ATTRIBUTE_SYSTEM | stat.FILE_AT
 BLOCK = (".exe", ".lnk", ".url", ".bat", ".cmd", ".ps1", ".msi", ".py", ".pyw", ".com", ".scr", ".dll")
 
 
+KEYWORDS = {}
+_INDEX = {}
+_INDEX_TOKEN = None
+
+
+def rule_index():
+    """扩展名到分类的反向索引。规则原地更新后自动失效并重建。"""
+    global _INDEX, _INDEX_TOKEN
+    token = tuple(RULES.items())
+    if token != _INDEX_TOKEN:
+        index = {}
+        for label, extensions in RULES.items():
+            for ext in extensions:
+                index[ext] = label
+        _INDEX = index
+        _INDEX_TOKEN = token
+    return _INDEX
+
+
+def match_keywords(name):
+    """文件名包含模板关键词时，归入更具体的分类。未启用关键词时返回空。"""
+    if not KEYWORDS:
+        return None
+    stem = Path(name).stem.casefold()
+    best, best_len = None, 0
+    for label in RULES:
+        for word in KEYWORDS.get(label, ()):
+            token = word.casefold()
+            if token and token in stem and len(token) > best_len:
+                best, best_len = label, len(token)
+    return best
+
+
 def category(name):
-    """按文件扩展名查分类，未识别的文件保留在原位。"""
+    """按文件扩展名查分类；启用模板关键词时，已识别文件可再按文件名细分。"""
     suffix = Path(name).suffix.lower()
     if suffix in BLOCK:
         return None
-    for label, extensions in RULES.items():
-        if suffix in extensions:
-            return label
-    return None
+    group = rule_index().get(suffix)
+    if not group:
+        return None
+    return match_keywords(name) or group
 
 
 def plain_name(name):
@@ -67,12 +100,15 @@ def check_root(root):
     return key
 
 
-def fingerprint(path):
+def signature_of(info):
     # 不打开文件内容。预览与实际移动时对比身份、长度和修改时间。
-    info = path.lstat()
     if not stat.S_ISREG(info.st_mode) or getattr(info, "st_file_attributes", 0) & IGNORED:
         raise OSError("该文件受保护或属于链接")
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+
+
+def fingerprint(path):
+    return signature_of(path.lstat())
 
 
 def destination(root, group, create=False):
@@ -115,30 +151,76 @@ class Plan:
     ignored: int
 
 
+def archive_occupancy(root):
+    """一次核对归档目录，避免扫描时对每个文件重复 lstat 目标路径。"""
+    box = root / BOX
+    try:
+        safe_folder(box)
+    except FileNotFoundError:
+        return False, None
+    except OSError:
+        return True, {}
+    folders = {}
+    for group in RULES:
+        folder = box / group
+        try:
+            safe_folder(folder)
+        except FileNotFoundError:
+            folders[group] = set()
+            continue
+        except OSError:
+            folders[group] = None
+            continue
+        try:
+            with os.scandir(folder) as entries:
+                folders[group] = {entry.name for entry in entries}
+        except OSError:
+            folders[group] = None
+    return False, folders
+
+
+def destination_problem(root, group, name, box_bad, folders):
+    if box_bad:
+        return "目录不可用"
+    if folders is None:
+        return ""
+    if group not in folders:
+        try:
+            require_free(destination(root, group) / name)
+            return ""
+        except FileExistsError:
+            return "同名，跳过"
+        except OSError:
+            return "目录不可用"
+    names = folders[group]
+    if names is None:
+        return "目录不可用"
+    if name in names:
+        return "同名，跳过"
+    return ""
+
+
 def scan(root):
     root = Path(root).absolute()
     identity = check_root(root)
+    rule_index()
+    box_bad, folders = archive_occupancy(root)
+    order = {label: index for index, label in enumerate(RULES)}
     rows, ignored = [], 0
-    for path in root.iterdir():
-        name = path.name
-        group = category(name)
-        if not group or not plain_name(name):
-            ignored += 1
-            continue
-        try:
-            sig = fingerprint(path)
-        except OSError:
-            ignored += 1
-            continue
-        try:
-            require_free(destination(root, group) / name)
-            problem = ""
-        except FileExistsError:
-            problem = "同名，跳过"
-        except OSError:
-            problem = "目录不可用"
-        rows.append(Item(name, group, sig, problem))
-    rows.sort(key=lambda x: (x.problem != "", list(RULES).index(x.group), x.name.casefold()))
+    with os.scandir(root) as entries:
+        for entry in entries:
+            name = entry.name
+            group = category(name)
+            if not group or not plain_name(name):
+                ignored += 1
+                continue
+            try:
+                sig = signature_of(entry.stat(follow_symlinks=False))
+            except OSError:
+                ignored += 1
+                continue
+            rows.append(Item(name, group, sig, destination_problem(root, group, name, box_bad, folders)))
+    rows.sort(key=lambda x: (x.problem != "", order.get(x.group, len(order)), x.name.casefold()))
     return Plan(root, identity, rows, ignored)
 
 
@@ -331,6 +413,77 @@ def validate(rows):
     return rules
 
 
+def keywords_path():
+    return STATE / "keywords.json"
+
+
+def apply_keywords(mapping=None):
+    """只更新内存中的关键词。未知分类会被忽略，避免旧模板残留影响整理。"""
+    cleaned = {}
+    if mapping:
+        if not isinstance(mapping, dict):
+            raise ValueError("关键词配置无效")
+        for group, words in mapping.items():
+            if group not in RULES:
+                continue
+            if isinstance(words, str):
+                words = [part for part in re.split(r'[,，、;；\s]+', words) if part]
+            if not isinstance(words, (list, tuple)):
+                raise ValueError("关键词配置无效")
+            tokens, seen = [], set()
+            for word in words:
+                if not isinstance(word, str):
+                    raise ValueError("关键词无效")
+                token = word.strip()
+                if (not token or len(token) > 24 or token != word.strip()
+                        or re.search(r'[<>:"/\\|?*\x00-\x1f]', token)):
+                    raise ValueError(f"关键词「{word}」无效")
+                key = token.casefold()
+                if key not in seen:
+                    seen.add(key)
+                    tokens.append(token)
+            if tokens:
+                cleaned[group] = tuple(tokens)
+    KEYWORDS.clear()
+    KEYWORDS.update(cleaned)
+    return cleaned
+
+
+def save_keywords():
+    if not KEYWORDS:
+        try:
+            keywords_path().unlink(missing_ok=True)
+        except OSError:
+            pass
+        return
+    STATE.mkdir(parents=True, exist_ok=True)
+    safe_folder(STATE)
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=STATE, delete=False) as f:
+            tmp = Path(f.name)
+            json.dump({k: list(v) for k, v in KEYWORDS.items()}, f, ensure_ascii=False, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, keywords_path())
+    finally:
+        if tmp:
+            tmp.unlink(missing_ok=True)
+
+
+def set_keywords(mapping=None):
+    apply_keywords(mapping)
+    save_keywords()
+
+
+def load_keywords():
+    try:
+        data = json.loads(keywords_path().read_text(encoding="utf-8"))
+        apply_keywords(data if isinstance(data, dict) else {})
+    except (OSError, ValueError, TypeError):
+        KEYWORDS.clear()
+
+
 def save_rules(rows):
     rules = validate(rows)
     STATE.mkdir(parents=True, exist_ok=True)
@@ -348,6 +501,11 @@ def save_rules(rows):
             tmp.unlink(missing_ok=True)
     RULES.clear()
     RULES.update(rules)
+    apply_keywords({})
+    try:
+        keywords_path().unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 def load_rules():
@@ -360,6 +518,7 @@ def load_rules():
         rules = DEFAULTS.copy()
     RULES.clear()
     RULES.update(rules)
+    load_keywords()
 
 
 STAGING = "重复文件暂存"
