@@ -1,4 +1,4 @@
-"""CleanDesk 1.0.0-rc.3 · 本地桌面整理助手。用 python CleanDesk.py 启动。"""
+"""CleanDesk 1.1.0-rc.1 · 本地桌面整理助手。用 python CleanDesk.py 启动。"""
 import ctypes
 import os
 from pathlib import Path
@@ -7,27 +7,81 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from tkinter.font import Font
 import organizer as core
+import rule_templates as templates
+from tkinter import simpledialog
 import desktools as tools
 import preferences as prefs
 import time
 from schedule_task import Task
 
-BG, PAPER, INK, MUTED, LINE = "#F4F6FA", "#FFFFFF", "#152542", "#536582", "#E3E9F1"
-BLUE, SOFT = "#2856D9", "#EAF0FF"
-FONT = "Microsoft YaHei UI" if os.name == "nt" else "Noto Sans CJK SC"
-COLORS = {"图片": "#8A54CB", "文档": "#3268D7", "表格": "#0A8B72", "演示": "#D16131",
-          "音频": "#C84888", "视频": "#6252C2", "压缩包": "#AA711B"}
+# Windows 11 Fluent Design tokens (Mica-like neutrals + system accent).
+# BG: window layer, PAPER: card layer, SOFT: accent-tinted fill, LINE: stroke.
+BG, PAPER, INK, MUTED, LINE = "#F3F3F3", "#FFFFFF", "#1B1B1B", "#616161", "#E5E5E5"
+BLUE, SOFT = "#0067C0", "#E8F2FA"
+FONT = "Segoe UI Variable Text" if os.name == "nt" else "Noto Sans CJK SC"
+COLORS = {"图片": "#8764B8", "文档": "#2B88D8", "表格": "#107C41", "演示": "#D83B01",
+          "音频": "#C239B3", "视频": "#5C2E91", "压缩包": "#986F0B"}
 
-
-LIGHT=(BG,PAPER,INK,MUTED,LINE,BLUE,SOFT,COLORS)
-DARK=("#10151F","#1B2332","#ECF2FF","#B1BED5","#303C50","#86ABFF","#273858",
-      dict(zip(COLORS,("#C3A3FF","#8EB5FF","#5EDBBC","#FFAC7F","#FF98CB","#A89AFF","#F5C771"))))
-ACCENT="#315CDB"
+LIGHT=(BG,PAPER,INK,MUTED,LINE,BLUE,SOFT,COLORS,"#0067C0","#FFFFFF")
+DARK=("#202020","#2B2B2B","#FFFFFF","#C8C8C8","#3D3D3D","#4CC2FF","#2C3E4C",
+      dict(zip(COLORS,("#C3A3FF","#8EB5FF","#5EDBBC","#FFAC7F","#FF98CB","#A89AFF","#F5C771"))),
+      "#4CC2FF","#000000")
+ACCENT, ACCENT_FG = "#0067C0", "#FFFFFF"
 
 
 def palette(dark):
-    global BG,PAPER,INK,MUTED,LINE,BLUE,SOFT,COLORS
-    BG,PAPER,INK,MUTED,LINE,BLUE,SOFT,COLORS=DARK if dark else LIGHT
+    global BG,PAPER,INK,MUTED,LINE,BLUE,SOFT,COLORS,ACCENT,ACCENT_FG
+    BG,PAPER,INK,MUTED,LINE,BLUE,SOFT,COLORS,ACCENT,ACCENT_FG=DARK if dark else LIGHT
+
+
+def blend(color, other, ratio):
+    """Mix two #RRGGBB colors; ratio is the share of `color`."""
+    a=[int(color[i:i+2],16) for i in (1,3,5)]
+    b=[int(other[i:i+2],16) for i in (1,3,5)]
+    return "#"+"".join(f"{round(x*ratio+y*(1-ratio)):02X}" for x,y in zip(a,b))
+
+
+def enable_dpi_awareness():
+    """Opt into per-monitor DPI awareness on Windows so text stays crisp.
+
+    Must run before the Tk root is created. Any failure is non-fatal: the
+    app simply falls back to the system-scaled (possibly blurrier) mode.
+    """
+    if os.name != "nt":
+        return
+    try:
+        # PROCESS_PER_MONITOR_DPI_AWARE = 2 (Windows 8.1+).
+        if ctypes.windll.shcore.SetProcessDpiAwareness(2) == 0:
+            return
+    except (AttributeError, OSError):
+        pass
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        return
+    except (AttributeError, OSError):
+        pass
+    try:
+        ctypes.windll.user32.SetProcessDPIAware()
+    except (AttributeError, OSError):
+        pass
+
+
+def pick_font(root):
+    """Prefer Segoe UI Variable, then Segoe UI / YaHei UI, by availability."""
+    global FONT
+    try:
+        from tkinter.font import families
+        available=set(families(root))
+    except tk.TclError:
+        return FONT
+    choices=(("Segoe UI Variable Text","Segoe UI Variable Display","Segoe UI",
+              "Microsoft YaHei UI") if os.name=="nt" else
+             ("Noto Sans CJK SC","Microsoft YaHei UI","Segoe UI"))
+    for name in choices:
+        if name in available:
+            FONT=name
+            break
+    return FONT
 
 
 def desktop():
@@ -59,11 +113,16 @@ class App:
         self.busy = False
         self.task=self.alarm=self.tray=None
         self.last=""
-        root.title("CleanDesk 1.0.0-rc.3   ·   桌面整理助手")
-
+        root.title("CleanDesk 1.1.0-rc.1   ·   桌面整理助手")
+        pick_font(root)
+        # Physical pixels per 96-dpi unit; >1 on high-DPI Windows displays.
+        try:
+            self.scale=max(1.0, root.winfo_fpixels("1i")/96.0)
+        except tk.TclError:
+            self.scale=1.0
         sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
-        root.geometry(f"{min(1020,sw-36)}x{min(754,sh-100)}")
-        root.minsize(min(820,sw-36),min(530,sh-100))
+        root.geometry(f"{min(round(1020*self.scale),sw-36)}x{min(round(754*self.scale),sh-100)}")
+        root.minsize(min(round(820*self.scale),sw-36),min(round(530*self.scale),sh-100))
         self.to_tray=(core.STATE/"close.tray").is_file()
         root.protocol("WM_DELETE_WINDOW", self.request_close)
         root.report_callback_exception = self.exception
@@ -179,7 +238,7 @@ class App:
         bar=self.box(win,BG)
         bar.pack(fill="x",padx=22,pady=14)
         self.button(bar,"恢复默认",reset).pack(side="left")
-        self.button(bar,"保存快捷键",save,ACCENT,"white").pack(side="right")
+        self.button(bar,"保存快捷键",save,ACCENT,ACCENT_FG).pack(side="right")
         self.button(bar,"取消",close).pack(side="right",padx=6)
         win.protocol("WM_DELETE_WINDOW",close)
         win.bind("<Escape>",lambda e:close())
@@ -258,7 +317,7 @@ class App:
         top.pack(fill="x",padx=24,pady=(20,12))
         tk.Label(top,image=self.logo,bg=BG,bd=0).pack(side="left",padx=(0,12))
         self.label(top,"设置中心",size=22,bold=True).pack(side="left")
-        self.label(top,"CleanDesk   /   1.0.0-rc.3",MUTED,13).pack(side="right")
+        self.label(top,"CleanDesk   /   1.1.0-rc.1",MUTED,13).pack(side="right")
         reason="仅支持 Windows"
         try:
             startup=prefs.startup_state()
@@ -308,7 +367,7 @@ class App:
         footer.pack(fill="x")
         self.button(footer,"快捷键",lambda:self.key_options(win),SOFT,BLUE).pack(side="left",padx=(12,0))
         self.button(footer,"退出程序",quit_app,PAPER,"#FEA4AF" if self.dark else "#A33544").pack(side="left",padx=12,pady=14)
-        self.button(footer,"保存设置",save,ACCENT,"white").pack(side="right",padx=(8,22))
+        self.button(footer,"保存设置",save,ACCENT,ACCENT_FG).pack(side="right",padx=(8,22))
         self.button(footer,"取消",win.destroy).pack(side="right")
         win.bind("<Escape>",lambda e:win.destroy())
         return win
@@ -358,7 +417,7 @@ class App:
         if event is not None and event.widget!=self.root:
             return
         width,height=self.root.winfo_width(),self.root.winfo_height()
-        wanted=self.sizes[self.text_size.get()]
+        wanted=min(26,round(self.sizes[self.text_size.get()]*min(1.5,self.scale)))
         limit=14 if width<960 or height<620 else 17 if width<1140 else 20
         bar=min(wanted,limit)
         key=(wanted,bar)
@@ -366,7 +425,7 @@ class App:
             return
         self.layout_key=key
         self.body.config(size=-wanted)
-        self.meta.config(size=-max(13,wanted-2))
+        self.meta.config(size=-min(20,max(13,wanted-2)))
         self.badge.config(size=-min(wanted,18))
         self.controls.config(size=-bar)
         for (size,_),font in self.caption_fonts.items():
@@ -382,9 +441,27 @@ class App:
         root.configure(bg=BG)
         style=ttk.Style(root)
         style.theme_use("clam")
-        style.configure("Vertical.TScrollbar",background=LINE,troughcolor=PAPER,arrowcolor=MUTED,
-                        bordercolor=PAPER,lightcolor=PAPER,darkcolor=PAPER,arrowsize=12)
-        style.map("Vertical.TScrollbar",background=[("active",MUTED)])
+        for orient in ("Vertical","Horizontal"):
+            style.configure(f"{orient}.TScrollbar",background=blend(MUTED,PAPER,.45),
+                            troughcolor=PAPER,arrowcolor=MUTED,bordercolor=PAPER,
+                            lightcolor=PAPER,darkcolor=PAPER,arrowsize=11,gripcount=0)
+            style.map(f"{orient}.TScrollbar",background=[("active",MUTED),("pressed",BLUE)])
+        style.configure("TCombobox",fieldbackground=PAPER,background=PAPER,foreground=INK,
+                        arrowcolor=MUTED,bordercolor=LINE,lightcolor=PAPER,darkcolor=PAPER,
+                        selectbackground=SOFT,selectforeground=INK,padding=4)
+        style.map("TCombobox",fieldbackground=[("readonly",PAPER),("disabled",BG)],
+                  foreground=[("disabled",MUTED)],bordercolor=[("focus",BLUE)],
+                  arrowcolor=[("active",BLUE)])
+        style.configure("Treeview",background=PAPER,fieldbackground=PAPER,foreground=INK,
+                        borderwidth=0,relief="flat")
+        style.configure("Treeview.Heading",background=BG,foreground=MUTED,borderwidth=0,
+                        relief="flat",padding=(8,6))
+        style.map("Treeview",background=[("selected",SOFT)],foreground=[("selected",INK)])
+        style.map("Treeview.Heading",background=[("active",SOFT)])
+        # Combobox dropdown list follows the theme too.
+        for option,value in (("background",PAPER),("foreground",INK),
+                             ("selectBackground",SOFT),("selectForeground",INK)):
+            root.option_add(f"*TCombobox*Listbox.{option}",value)
         self.logo=tk.PhotoImage(file=str(core.APP/"icon.png"))
         root.iconphoto(True,self.logo)
         if os.name=="nt":
@@ -392,15 +469,15 @@ class App:
                 root.iconbitmap(default=str(core.APP/"CleanDesk.ico"))
             except tk.TclError:
                 pass
-        top = self.box(root, PAPER)
+        top = self.box(root, BG)
         top.pack(fill="x")
-        tk.Label(top,image=self.logo,bd=0,bg=PAPER).pack(side="left",padx=(27,10),pady=13)
+        tk.Label(top,image=self.logo,bd=0,bg=BG).pack(side="left",padx=(27,10),pady=13)
         self.label(top,"CleanDesk",size=23,bold=True).pack(side="left")
         self.button(top,"设置中心",self.preferences,SOFT,BLUE,10).pack(side="left",padx=16)
         self.button(top,"选择文件夹",self.pick,SOFT,BLUE).pack(side="right",padx=(5,26))
         self.button(top,"我的桌面",self.use_desktop).pack(side="right",padx=3)
         self.button(top,"示例桌面",lambda:self.load(core.DEMO)).pack(side="right")
-        self.button(top,"分类管理",self.settings,PAPER,BLUE).pack(side="right",padx=3)
+        self.button(top,"分类管理",self.settings,BG,BLUE).pack(side="right",padx=3)
         self.line(root)
 
         panel = self.box(root, BG)
@@ -435,7 +512,7 @@ class App:
         foot = self.box(root,PAPER)
         foot.pack(side="bottom",fill="x")
         self.line(root,side="bottom")
-        self.go = self.button(foot,"整理所选",self.run,ACCENT,"white",18)
+        self.go = self.button(foot,"整理所选",self.run,ACCENT,ACCENT_FG,18)
         self.go.config(state="disabled")
         self.go.pack(side="right",padx=(7,27),pady=17)
         self.back = self.button(foot,"撤销上次",lambda:self.run(True),SOFT,BLUE,14)
@@ -469,14 +546,14 @@ class App:
         self.bulk = self.button(bar,"取消全选",self.toggle_all,PAPER,BLUE,4)
         self.bulk.pack(side="right")
         self.button(bar,"清空",lambda:self.query.set(""),PAPER,MUTED,5).pack(side="right",padx=6)
-        self.search=tk.Entry(bar,textvariable=self.query,bg=BG,fg=INK,insertbackground=INK,
+        self.search=tk.Entry(bar,textvariable=self.query,bg=PAPER,fg=INK,selectbackground=SOFT,selectforeground=INK,insertbackground=INK,
                              width=13,font=self.controls,relief="flat",highlightthickness=1,
                              highlightbackground=LINE,highlightcolor=BLUE)
         self.search.pack(side="right",ipady=5)
         self.search.bind("<Escape>",lambda e:self.query.set(""))
         self.label(bar,"搜索",MUTED,13).pack(side="right",padx=8)
         self.line(card)
-        header = tk.Canvas(card,height=35,highlightthickness=0,bg=SOFT)
+        header = tk.Canvas(card,height=35,highlightthickness=0,bg=BG)
         header.pack(fill="x")
         self.header=header
         header.config(cursor="hand2")
@@ -529,7 +606,7 @@ class App:
             color=COLORS.get(name,BLUE)
             label=f"{name}   {n}/{t}"
             end=x+self.meta.measure(label)+43
-            c.create_line(x+16,20,end-16,20,width=32,capstyle="round",fill=PAPER if n else LINE)
+            c.create_line(x+16,20,end-16,20,width=32,capstyle="round",fill=PAPER if n else blend(PAPER,BG,.5))
             c.create_oval(x+12,16,x+20,24,fill=color,outline="")
             c.create_text(x+28,20,text=label,anchor="w",font=self.meta,fill=INK if n else MUTED)
             self.chips.append((x,end,name))
@@ -659,7 +736,7 @@ class App:
             self.label(row,title,INK,14,True).pack(side="left",padx=(0,12))
             for value,text in choices:
                 tk.Radiobutton(row,text=text,value=value,variable=var,indicatoron=True,
-                               font=self.small,padx=5,pady=7,bg=BG,fg=INK,selectcolor=SOFT,
+                               font=self.small,padx=5,pady=7,bg=PAPER,fg=INK,selectcolor=SOFT,
                                activebackground=SOFT,activeforeground=INK,highlightthickness=0,
                                relief="flat",bd=0,cursor="hand2").pack(side="left",padx=3)
         options("检查间隔",minutes,[(m,f"{m} 分钟") for m in (1,5,15,30,60,120)])
@@ -682,7 +759,7 @@ class App:
             win.destroy()
         if t:
             self.button(footer,"停止任务",stop,SOFT,BLUE).pack(side="left",padx=18)
-        self.button(footer,"替换当前任务" if t else "开启任务",enable,ACCENT,"white").pack(side="right",padx=18,pady=14)
+        self.button(footer,"替换当前任务" if t else "开启任务",enable,ACCENT,ACCENT_FG).pack(side="right",padx=18,pady=14)
         self.button(footer,"取消",win.destroy).pack(side="right")
         win.bind("<Escape>",lambda e:win.destroy())
         return win
@@ -717,12 +794,25 @@ class App:
 
     def button(self,parent,text,fn,bg=None,fg=None,pad=12):
         bg,fg=bg or PAPER,fg or INK
-        active = "#1944BD" if bg==ACCENT else ("#344767" if self.dark else "#E2EAFA")
-        b=tk.Button(parent,text=text,command=fn,bg=bg,fg=fg,bd=0,highlightthickness=0,
-                    activebackground=active,activeforeground=fg,disabledforeground=MUTED,
+        # Fluent states: hover lifts toward the accent/ink, press goes deeper.
+        if bg==ACCENT:
+            hover,press=blend(ACCENT,"#FFFFFF",.88),blend(ACCENT,"#000000",.82)
+        elif bg==SOFT:
+            hover,press=blend(SOFT,BLUE,.82),blend(SOFT,BLUE,.68)
+        else:
+            hover,press=blend(bg,INK,.94),blend(bg,INK,.88)
+        stroke=blend(ACCENT,"#000000",.75) if bg==ACCENT else LINE
+        b=tk.Button(parent,text=text,command=fn,bg=bg,fg=fg,bd=0,
+                    highlightthickness=1,highlightbackground=stroke,highlightcolor=BLUE,
+                    activebackground=press,activeforeground=fg,disabledforeground=MUTED,
                     relief="flat",font=self.controls if parent.winfo_toplevel()==self.root else self.bold,cursor="hand2",padx=pad,pady=7)
-        b.bind("<Enter>",lambda e:b.config(bg=active) if b["state"]!="disabled" else None)
-        b.bind("<Leave>",lambda e:b.config(bg=bg) if b["state"]!="disabled" else None)
+        def paint(color):
+            if b["state"]!="disabled":
+                b.config(bg=color)
+        b.bind("<Enter>",lambda e:paint(hover))
+        b.bind("<Leave>",lambda e:paint(bg))
+        b.bind("<ButtonPress-1>",lambda e:paint(press))
+        b.bind("<ButtonRelease-1>",lambda e:paint(hover))
         return b
 
     def shorten(self,text,width,tail=False,font=None):
@@ -815,13 +905,20 @@ class App:
         if self.plan and 0<=index<len(self.visible):
             return self.visible[index]
 
+    @staticmethod
+    def rounded(canvas,x1,y1,x2,y2,radius,**kw):
+        points=[x1+radius,y1,x2-radius,y1,x2,y1,x2,y1+radius,x2,y2-radius,x2,y2,
+                x2-radius,y2,x1+radius,y2,x1,y2,x1,y2-radius,x1,y1+radius,x1,y1]
+        return canvas.create_polygon(points,smooth=True,**kw)
+
     def hover(self,e):
         item=self.at(e.y)
         self.list.config(cursor="hand2" if item and not item.problem else "")
         self.list.delete("hover")
         if item:
             y=int(self.list.canvasy(e.y)//48)*48
-            self.list.create_rectangle(0,y,self.list.winfo_width(),y+47,fill=SOFT,outline="",tags="hover")
+            self.rounded(self.list,6,y+3,self.list.winfo_width()-6,y+45,6,
+                         fill=blend(SOFT,PAPER,.55),outline="",tags="hover")
             self.list.tag_lower("hover")
 
     def click(self,e):
@@ -883,11 +980,13 @@ class App:
             y=24+n*48
             selected=item.name in self.chosen
             color=COLORS.get(item.group,BLUE)
-            c.create_line(16,y+23,w,y+23,fill=LINE)
-            c.create_rectangle(20,y-8,36,y+8,outline=BLUE if selected else MUTED,
-                               fill=BLUE if selected else PAPER)
             if selected:
-                c.create_line(23,y,27,y+4,33,y-4,fill=BG,width=2)
+                self.rounded(c,6,y-21,w-6,y+21,6,fill=blend(SOFT,PAPER,.45),outline="")
+            c.create_line(16,y+23,w-16,y+23,fill=LINE)
+            self.rounded(c,20,y-8,36,y+8,4,outline=BLUE if selected else MUTED,
+                         fill=BLUE if selected else PAPER,width=1)
+            if selected:
+                c.create_line(23,y,27,y+4,33,y-4,fill=PAPER,width=2,capstyle="round",joinstyle="round")
             c.create_polygon(58,y-10,70,y-10,75,y-5,75,y+10,58,y+10,fill=color)
             c.create_polygon(69,y-10,69,y-4,75,y-4,fill=PAPER)
             c.create_line(61,y+1,71,y+1,fill=PAPER)
@@ -905,7 +1004,7 @@ class App:
                 name=self.shorten(item.group,max(40,w-x-29),font=self.badge)
                 width=self.badge.measure(name)+18
                 tint="#"+"".join(f"{round(a*.13+b*.87)//257:02x}" for a,b in zip(c.winfo_rgb(color),c.winfo_rgb(PAPER)))
-                c.create_rectangle(x,y-12,x+width,y+12,fill=tint,outline="")
+                self.rounded(c,x,y-12,x+width,y+12,6,fill=tint,outline="")
                 put(x+9,name,color,self.badge)
 
     def settings(self):
@@ -945,7 +1044,7 @@ class App:
             line=self.box(table,PAPER)
             line.pack(fill="x",padx=10,pady=7)
             def field(value):
-                entry=tk.Entry(line,font=self.font,fg=INK,insertbackground=INK,relief="flat",bg=BG,
+                entry=tk.Entry(line,font=self.font,fg=INK,insertbackground=INK,relief="flat",bg=BG,selectbackground=SOFT,selectforeground=INK,
                                highlightthickness=1,highlightbackground=LINE,highlightcolor=BLUE)
                 entry.insert(0,value)
                 return entry
@@ -972,9 +1071,64 @@ class App:
                 add(name,extensions)
             canvas.yview_moveto(0)
 
+        bar=self.box(win,BG)
+        bar.pack(before=area,fill="x",padx=24,pady=(10,0))
+        self.label(bar,"分类模板",MUTED,14,True).pack(side="left")
+        chosen=tk.StringVar(win,"当前规则")
+        selector=ttk.Combobox(bar,textvariable=chosen,state="readonly",width=15,font=self.font)
+        selector.pack(side="left",padx=10)
+        use_words=tk.BooleanVar(win,bool(core.KEYWORDS))
+        words=dict(core.KEYWORDS)
+        def refresh_choices():
+            selector["values"]=["当前规则"]+[t["name"] for t in templates.list_templates()]
+        def choose(event=None):
+            nonlocal words
+            try:
+                name=chosen.get()
+                if name=="当前规则":
+                    rules,words=core.RULES,dict(core.KEYWORDS)
+                else:
+                    rules=templates.preview(name)
+                    words=templates.lookup(name)["keywords"]
+                populate(rules)
+                use_words.set(bool(words))
+            except (ValueError,OSError) as exc:
+                messagebox.showerror("模板不可用",str(exc),parent=win)
+        def draft():
+            items=[(k.get(),v.get()) for _,k,v in rows]
+            keys=templates.clean_keywords(words if use_words.get() else {},core.validate(items))
+            return items,keys
+        def store():
+            name=simpledialog.askstring("另存模板","输入新模板名称",parent=win)
+            if not name:
+                return
+            try:
+                name=name.strip()
+                if name in selector["values"]:
+                    raise ValueError("已有同名模板，请换个名称。")
+                items,keys=draft()
+                templates.save_template(name,items,keywords=keys,fill_defaults=False)
+                refresh_choices()
+                chosen.set(name)
+            except (OSError,ValueError) as exc:
+                messagebox.showerror("未保存模板",str(exc),parent=win)
+        try:
+            refresh_choices()
+        except (OSError,ValueError) as exc:
+            selector["values"]=["当前规则",*templates.PRESETS]
+            messagebox.showwarning("自定义模板不可用",str(exc),parent=win)
+        selector.bind("<<ComboboxSelected>>",choose)
+        tk.Checkbutton(bar,text="文件名关键词优先",variable=use_words,bg=BG,fg=INK,
+                       selectcolor=PAPER,activebackground=BG,activeforeground=INK,
+                       font=self.small).pack(side="left")
+        self.button(bar,"另存模板",store,SOFT,BLUE).pack(side="right")
+        def reset():
+            chosen.set("日常")
+            choose()
         def save():
             try:
-                core.save_rules([(k.get(),v.get()) for _,k,v in rows])
+                items,keys=draft()
+                core.save_rules(items,keys)
                 if self.task:
                     self.stop_task("分类已更新，定时任务已停止")
             except (ValueError,OSError) as error:
@@ -987,8 +1141,8 @@ class App:
                 self.load(self.plan.root,"规则已保存，请重新勾选文件")
 
         populate(core.RULES)
-        self.button(footer,"恢复默认",lambda:populate(core.DEFAULTS),PAPER,MUTED).pack(side="left",padx=12,pady=13)
-        self.button(footer,"保存并预览",save,ACCENT,"white").pack(side="right",padx=(4,22))
+        self.button(footer,"恢复默认",reset,PAPER,MUTED).pack(side="left",padx=12,pady=13)
+        self.button(footer,"保存并预览",save,ACCENT,ACCENT_FG).pack(side="right",padx=(4,22))
         self.button(footer,"取消",win.destroy).pack(side="right")
         win.bind("<Escape>",lambda e:win.destroy())
         return win
@@ -1017,7 +1171,7 @@ class App:
         style=ttk.Style(win)
         style.configure("Dup.Treeview",font=self.font,background=PAPER,fieldbackground=PAPER,
                         foreground=INK,rowheight=36,borderwidth=0)
-        style.configure("Dup.Treeview.Heading",font=self.bold,foreground=INK,background=SOFT)
+        style.configure("Dup.Treeview.Heading",font=self.bold,foreground=MUTED,background=BG,borderwidth=0,relief="flat",padding=(8,6))
         style.map("Dup.Treeview",background=[("selected",SOFT)],foreground=[("selected",INK)])
         tree=ttk.Treeview(frame,columns=("group","name","size","move"),show="headings",
                           selectmode="none",style="Dup.Treeview")
@@ -1132,7 +1286,7 @@ class App:
             work(lambda:core.stage(plan,groups,chosen))
 
         tree.bind("<Button-1>",click)
-        action=self.button(bottom,"暂存所选副本",apply,ACCENT,"white")
+        action=self.button(bottom,"暂存所选副本",apply,ACCENT,ACCENT_FG)
         action.config(state="disabled")
         action.pack(side="right",padx=(8,22),pady=12)
         cancel=self.button(bottom,"关闭",close)
@@ -1194,7 +1348,7 @@ class App:
         style=ttk.Style(win)
         style.configure("Log.Treeview",font=self.small,background=PAPER,fieldbackground=PAPER,
                         foreground=INK,rowheight=33,borderwidth=0)
-        style.configure("Log.Treeview.Heading",font=self.bold,foreground=INK,background=SOFT)
+        style.configure("Log.Treeview.Heading",font=self.bold,foreground=MUTED,background=BG,borderwidth=0,relief="flat",padding=(8,6))
         style.map("Log.Treeview",background=[("selected",SOFT)],foreground=[("selected",INK)])
         columns=("原文件名","新文件名") if rename else ("操作时间","操作","原位置","新位置")
         tree=ttk.Treeview(view,columns=columns,show="headings",style="Log.Treeview")
@@ -1221,7 +1375,7 @@ class App:
         if not rename:
             fill(logs)
             status.config(text=f"当前目录最近 {len(logs)} 条记录（最多 500 条） · 从 0.7 版开始记录，按文件列出。")
-            self.button(footer,"关闭",win.destroy,ACCENT,"white").pack(side="right",padx=22,pady=12)
+            self.button(footer,"关闭",win.destroy,ACCENT,ACCENT_FG).pack(side="right",padx=22,pady=12)
             def undo_last():
                 win.destroy()
                 self.run(True)
@@ -1233,7 +1387,7 @@ class App:
         start=tk.StringVar(win,"1")
         for text,var,width in [("前缀",prefix,23),("起始号",start,8)]:
             self.label(fields,text,MUTED,13).pack(side="left")
-            box=tk.Entry(fields,textvariable=var,width=width,font=self.font,bg=PAPER,fg=INK,
+            box=tk.Entry(fields,textvariable=var,width=width,font=self.font,bg=PAPER,fg=INK,selectbackground=SOFT,selectforeground=INK,
                          insertbackground=INK,relief="flat",highlightthickness=1,
                          highlightbackground=LINE,highlightcolor=BLUE)
             box.pack(side="left",padx=(8,18),ipady=6)
@@ -1270,7 +1424,7 @@ class App:
                 status.config(text=self.shorten(str(err),650),fg=COLORS["演示"])
             fill(list(preview.items()))
             go.config(state="normal" if action_count() else "disabled")
-        go=self.button(footer,"确认重命名",apply,ACCENT,"white")
+        go=self.button(footer,"确认重命名",apply,ACCENT,ACCENT_FG)
         go.pack(side="right",padx=22,pady=12)
         self.button(footer,"取消",win.destroy).pack(side="right")
         prefix.trace_add("write",refresh)
@@ -1313,11 +1467,7 @@ class App:
 
 
 if __name__ == "__main__":
-    if os.name=="nt":
-        try:
-            ctypes.windll.user32.SetProcessDPIAware()
-        except (AttributeError,OSError):
-            pass
+    enable_dpi_awareness()
     import sys
     if sys.argv[1:]==["--self-test"]:
         import selfcheck
