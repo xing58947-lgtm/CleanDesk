@@ -1,10 +1,12 @@
 # CleanDesk · 桌面整理助手
 
-给 Windows 用户的中文文件整理工具。选一个文件夹，预览每个文件将移到哪里，勾选后再确认。整理结果保存在原目录的「CleanDesk 归档」中，可按批次撤销。
+**简体中文** · [English](README.en.md)
 
-**1.1.0-rc.2 发布候选版** · Windows 10 / 11 x64 · 本地运行，无需账号
+给 Windows 用户的中英文文件整理工具。选一个文件夹，预览每个文件将移到哪里，勾选后再确认。整理结果保存在原目录的「CleanDesk 归档」中，可按批次撤销。
 
-**[下载 Windows 免安装版（ZIP）](https://github.com/xing58947-lgtm/CleanDesk/releases/download/v1.1.0-rc.2/CleanDesk-Windows-x64.zip)** · [版本说明与校验值](https://github.com/xing58947-lgtm/CleanDesk/releases/tag/v1.1.0-rc.2)
+**1.2.0-rc.1 发布候选版** · Windows 10 / 11 x64 · 本地运行，无需账号
+
+**[下载 Windows 免安装版（ZIP）](https://github.com/xing58947-lgtm/CleanDesk/releases/download/v1.2.0-rc.1/CleanDesk-v1.2.0-rc.1-Windows-x64.zip)** · [版本说明与校验值](https://github.com/xing58947-lgtm/CleanDesk/releases/tag/v1.2.0-rc.1)
 
 解压后打开 `CleanDesk.exe`，无需安装 Python。当前候选版未签名，建议先在示例桌面试用。
 
@@ -55,6 +57,9 @@
 [完整指南](docs/guide.md) · [构建与发布检查](docs/release.md)
 
 ## 这次更新
+
+- 首次启动跟随 Windows 显示语言，中文系统默认中文，其他系统默认英文。点击「设置中心」旁的 English 或「中文」即可切换，重启后保留选择。
+- 切换语言不改变文件名、分类目录、快捷键和撤销记录。[查看英文操作演示](README.en.md#see-it-in-15-seconds)。
 
 - 支持课程学习、办公和摄影等模板，可以另存自己的规则。关键词只匹配文件名，不会把文件上传到云端。
 - 预览列表只绘制当前可见区域和附近几行，减少大文件夹滚动时的绘制开销。
