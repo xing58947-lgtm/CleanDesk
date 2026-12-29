@@ -91,7 +91,50 @@ def scrolling_check():
             app.close()
 
 
+def language_check():
+    import languages as lang
+    from tkinter import ttk
+    def widgets(w):
+        for child in w.winfo_children():
+            yield child
+            yield from widgets(child)
+    with tempfile.TemporaryDirectory() as tmp, patch.object(core,"STATE",Path(tmp)/"state"), patch.object(core,"DEMO",Path(tmp)/"demo"), patch.object(lang,"current","zh"):
+        core.prepare_demo()
+        root = tk.Tk()
+        app = App(root)
+        try:
+            root.update()
+            app.query.set("csv")
+            selected = app.chosen.copy()
+            app.change_language()
+            root.update()
+            assert app.chosen == selected and "Organize" in app.go["text"]
+            assert app.query.get()=="csv" and lang.load(core.STATE)=="en"
+            for size in ("820x550","1020x754","1440x900"):
+                root.geometry(size)
+                root.update()
+                assert app.bulk.winfo_ismapped() and app.search.winfo_width()>35
+            for open_window in (app.statistics,app.preferences,app.settings,app.records_window,lambda:app.records_window(True)):
+                win=open_window()
+                root.update()
+                assert win and win.title().replace("·","").isascii(), win.title()
+                if "Rules" in win.title():
+                    selector=next(c for c in widgets(win) if isinstance(c,ttk.Combobox))
+                    assert "Study" in selector["values"]
+                    selector.set("Study")
+                    selector.event_generate("<<ComboboxSelected>>")
+                    root.update()
+                win.destroy()
+            app.change_language()
+            root.update()
+            assert app.chosen==selected and "整理所选" in app.go["text"]
+            print("Language switching and English dialogs passed")
+        finally:
+            app.close()
+
+
 if __name__ == "__main__":
+    language_check()
     check()
     template_check()
     scrolling_check()

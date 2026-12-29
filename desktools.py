@@ -1,4 +1,5 @@
 """拖放预览、统计与本地快捷键。"""
+from languages import tr, action_name
 import json
 import os
 import tempfile
@@ -12,15 +13,15 @@ CHOICES = ["未设置"]+[f"F{i}" for i in range(2,13)]+["Ctrl+"+x for x in "BDEF
 
 def validate(keys):
     if not isinstance(keys,dict) or keys.keys()!=DEFAULT.keys():
-        raise ValueError("快捷键配置不完整")
+        raise ValueError(tr('快捷键配置不完整', 'Incomplete shortcut settings'))
     used={}
     for action,key in keys.items():
         if key not in CHOICES:
-            raise ValueError("无效的快捷键")
+            raise ValueError(tr('无效的快捷键', 'Invalid shortcut'))
         if key=="未设置":
             continue
         if key in used:
-            raise ValueError(f"「{action}」和「{used[key]}」都用了 {key}，请更换一个。")
+            raise ValueError(tr('「{}」和「{}」都用了 {}，请更换一个。', '“{}” and “{}” both use {}. Pick another shortcut.').format(action_name(action), action_name(used[key]), key))
         used[key]=action
     return keys
 
@@ -48,13 +49,13 @@ def save_keys(keys):
 def drop_target(paths):
     paths=[Path(p) for p in paths]
     if not paths or any(not p.is_absolute() for p in paths):
-        raise ValueError("请拖入本地文件或一个文件夹。")
+        raise ValueError(tr('请拖入本地文件或一个文件夹。', 'Drop local files or one folder.'))
     if len(paths)==1 and paths[0].is_dir():
         core.check_root(paths[0])
         return paths[0],set()
     base=paths[0].parent
     if any(p.parent!=base or p.is_dir() for p in paths):
-        raise ValueError("请一次拖入一个文件夹，或来自同一文件夹的多个文件。")
+        raise ValueError(tr('请一次拖入一个文件夹，或来自同一文件夹的多个文件。', 'Drop a single folder or files from the same folder.'))
     core.check_root(base)
     return base,{p.name for p in paths}
 

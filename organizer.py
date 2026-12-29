@@ -1,4 +1,5 @@
 """CleanDesk 的文件整理逻辑。预览只读，整理和撤销共用同一套保护。"""
+from languages import tr
 from dataclasses import dataclass
 import os
 from pathlib import Path
@@ -88,7 +89,7 @@ def plain_name(name):
 def safe_folder(path):
     info = path.lstat()
     if not stat.S_ISDIR(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-        raise OSError(f"请使用普通文件夹，不能是链接或重定向目录。\n{path}")
+        raise OSError(tr('请使用普通文件夹，不能是链接或重定向目录。\n{}', 'Choose a regular folder, not a link or redirected folder.\n{}').format(path))
     return info.st_dev, info.st_ino
 
 
@@ -96,14 +97,14 @@ def check_root(root):
     key = safe_folder(root)
     path = root.resolve(strict=True)
     if path == path.parent or path in (APP, STATE) or os.path.normcase(path.name) == os.path.normcase(BOX) or (path / ".git").exists():
-        raise OSError("请选桌面或普通资料文件夹，跳过磁盘根目录、归档目录、程序目录和 Git 仓库根目录。")
+        raise OSError(tr('请选桌面或普通资料文件夹，跳过磁盘根目录、归档目录、程序目录和 Git 仓库根目录。', 'Select a folder outside the drive root, archive, app folder or Git repository root.'))
     return key
 
 
 def signature_of(info):
     # 不打开文件内容。预览与实际移动时对比身份、长度和修改时间。
     if not stat.S_ISREG(info.st_mode) or getattr(info, "st_file_attributes", 0) & IGNORED:
-        raise OSError("该文件受保护或属于链接")
+        raise OSError(tr('该文件受保护或属于链接', 'Protected file or link'))
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
 
 
@@ -113,7 +114,7 @@ def fingerprint(path):
 
 def destination(root, group, create=False):
     if not plain_name(group):
-        raise OSError("分类名无效")
+        raise OSError(tr('分类名无效', 'Invalid category name'))
     folder = root
     for part in (BOX, group):
         folder = folder / part
@@ -132,7 +133,7 @@ def require_free(path):
         path.lstat()
     except FileNotFoundError:
         return
-    raise FileExistsError("目标位置已有同名文件或目录")
+    raise FileExistsError(tr('目标位置已有同名文件或目录', 'A file or folder already exists at the destination'))
 
 
 @dataclass(frozen=True)
@@ -235,12 +236,12 @@ def move_new(src, dst):
         import ctypes
         libc = ctypes.CDLL(None, use_errno=True)
         if not hasattr(libc, "renameat2"):
-            raise OSError("系统不支持防覆盖移动")
+            raise OSError(tr('系统不支持防覆盖移动', 'This system cannot move files safely without overwriting'))
         if libc.renameat2(-100, os.fsencode(src), -100, os.fsencode(dst), 1) != 0:
             err = ctypes.get_errno()
             raise OSError(err, os.strerror(err))
     else:
-        raise OSError("请在 Windows 上运行")
+        raise OSError(tr('请在 Windows 上运行', 'Please use Windows'))
 
 
 def open_db():
@@ -300,12 +301,12 @@ def organize(plan, selected, keepers=None, rename_map=None):
         for item in todo:
             try:
                 if check_root(plan.root) != plan.identity:
-                    raise OSError("目录已变更")
+                    raise OSError(tr('目录已变更', 'Folder changed'))
                 if not plain_name(item.name) or category(item.name) != item.group:
-                    raise OSError("分类规则已改变，请刷新")
+                    raise OSError(tr('分类规则已改变，请刷新', 'Rules changed. Refresh the preview.'))
                 src = plan.root / item.name
                 if fingerprint(src) != item.signature:
-                    raise OSError("预览后文件有变动，请刷新")
+                    raise OSError(tr('预览后文件有变动，请刷新', 'File changed after preview. Refresh to continue.'))
                 target = STAGING if keepers is not None else item.group
                 if rename_map is not None:
                     target=RENAME+rename_map[item.name]
@@ -318,11 +319,11 @@ def organize(plan, selected, keepers=None, rename_map=None):
                                      (root_key(plan), batch, item.name, target, str(item.signature))).lastrowid
                 try:
                     if fingerprint(src) != item.signature:
-                        raise OSError("文件已变化")
+                        raise OSError(tr('文件已变化', 'File changed'))
                     if keepers is not None:
                         keeper = keepers[item.name]
                         if keeper.name in selected or not same_bytes(plan.root,keeper,item):
-                            raise OSError("内容有变化，已跳过")
+                            raise OSError(tr('内容有变化，已跳过', 'Content changed. Skipped.'))
                     move_new(src, dst)
                 except OSError:
                     with db:
@@ -345,16 +346,16 @@ def undo(plan, records):
     if not records:
         return total, errors
     if history(plan) != records:
-        raise OSError("撤销记录已变化，请刷新后重试")
+        raise OSError(tr('撤销记录已变化，请刷新后重试', 'Undo records changed. Refresh and try again.'))
     db = open_db()
     try:
         for idx, batch, name, group, sig, _ in records:
             try:
                 if check_root(plan.root) != plan.identity:
-                    raise OSError("目录已变更")
+                    raise OSError(tr('目录已变更', 'Folder changed'))
                 src = moved_path(plan.root,name,group)
                 if str(fingerprint(src)) != sig:
-                    raise OSError("文件已修改或更换，请手动确认")
+                    raise OSError(tr('文件已修改或更换，请手动确认', 'File modified or replaced. Check it manually.'))
                 with db:
                     db.execute("UPDATE moves SET state='pending' WHERE id=?", (idx,))
                 move_new(src, plan.root / name)
@@ -390,11 +391,11 @@ def validate(rows):
                 or name != name.strip() or len(name)>24
                 or re.search(r'[<>:"/\\|?*\x00-\x1f]',name)
                 or name.split('.')[0].rstrip().upper() in RESERVED):
-            raise ValueError(f"分类名「{name}」无效。请用 1–24 个字符，避开路径、首尾空格和系统保留名。")
+            raise ValueError(tr('分类名「{}」无效。请用 1–24 个字符，避开路径、首尾空格和系统保留名。', 'Invalid name “{}”. Use 1–24 characters without paths, outer spaces or reserved names.').format(name))
         if name == STAGING:
-            raise ValueError("此名称已用于暂存重复文件，请换一个名称。")
+            raise ValueError(tr('此名称已用于暂存重复文件，请换一个名称。', 'This name is reserved for staged copies.'))
         if name.casefold() in groups:
-            raise ValueError(f"分类名「{name}」重复。")
+            raise ValueError(tr('分类名「{}」重复。', 'Duplicate name “{}”.').format(name))
         groups.add(name.casefold())
         extensions = []
         for token in re.split(r'[,，、;；\s]+',text.strip()):
@@ -402,15 +403,15 @@ def validate(rows):
                 continue
             ext = "." + token.lower().removeprefix(".")
             if not re.fullmatch(r'\.[a-z0-9][a-z0-9_+-]{0,19}',ext):
-                raise ValueError(f"「{name}」中的 {token} 无效。请填单个后缀，如 pdf 或 .jpg。")
+                raise ValueError(tr('「{}」中的 {} 无效。请填单个后缀，如 pdf 或 .jpg。', 'Invalid extension in “{}” ({}). Enter one extension such as pdf or .jpg.').format(name, token))
             if ext in PROTECTED:
-                raise ValueError(f"{ext} 属于受保护类型，请把它从「{name}」中移除。")
+                raise ValueError(tr('{} 属于受保护类型，请把它从「{}」中移除。', '{} is protected. Remove it from “{}”.').format(ext, name))
             if ext in owners:
-                raise ValueError(f"{ext} 重复，出现在「{owners[ext]}」和「{name}」。每个后缀只保留一次。")
+                raise ValueError(tr('{} 重复，出现在「{}」和「{}」。每个后缀只保留一次。', '{} appears in both “{}” and “{}”. Use each extension once.').format(ext, owners[ext], name))
             owners[ext] = name
             extensions.append(ext)
         if not extensions:
-            raise ValueError(f"请为「{name}」填写扩展名，或移除该行。")
+            raise ValueError(tr('请为「{}」填写扩展名，或移除该行。', 'Enter extensions for “{}” or remove the row.').format(name))
         rules[name] = tuple(extensions)
     return rules
 
@@ -424,22 +425,22 @@ def validated_keywords(mapping, rules):
     cleaned = {}
     if mapping:
         if not isinstance(mapping, dict):
-            raise ValueError("关键词配置无效")
+            raise ValueError(tr('关键词配置无效', 'Invalid keyword settings'))
         for group, words in mapping.items():
             if group not in rules:
                 continue
             if isinstance(words, str):
                 words = [part for part in re.split(r'[,，、;；\s]+', words) if part]
             if not isinstance(words, (list, tuple)):
-                raise ValueError("关键词配置无效")
+                raise ValueError(tr('关键词配置无效', 'Invalid keyword settings'))
             tokens, seen = [], set()
             for word in words:
                 if not isinstance(word, str):
-                    raise ValueError("关键词无效")
+                    raise ValueError(tr('关键词无效', 'Invalid keyword'))
                 token = word.strip()
                 if (not token or len(token) > 24 or token != word.strip()
                         or re.search(r'[<>:"/\\|?*\x00-\x1f]', token)):
-                    raise ValueError(f"关键词「{word}」无效")
+                    raise ValueError(tr('关键词「{}」无效', 'Invalid keyword “{}”').format(word))
                 key = token.casefold()
                 if key not in seen:
                     seen.add(key)
@@ -501,7 +502,7 @@ def load_rules():
             embedded = rows.get("keywords", {})
             rows = rows.get("rows")
         if not isinstance(rows,list) or any(not isinstance(r,list) or len(r)!=2 for r in rows):
-            raise ValueError("配置格式错误")
+            raise ValueError(tr('配置格式错误', 'Invalid configuration'))
         rules = validate(rows)
     except FileNotFoundError:
         rules = DEFAULTS.copy()
@@ -520,7 +521,7 @@ CHUNK = 1024 * 1024
 def checked_file(folder, item):
     path = folder / item.name
     if not plain_name(item.name) or fingerprint(path) != item.signature or path.lstat().st_nlink != 1:
-        raise OSError("文件已变动或存在硬链接，请重新查重")
+        raise OSError(tr('文件已变动或存在硬链接，请重新查重', 'File changed or hard-linked. Scan again.'))
     return path
 
 
@@ -547,7 +548,7 @@ def duplicates(plan, stop=None):
     import hashlib
     from collections import defaultdict
     if check_root(plan.root) != plan.identity:
-        raise OSError("目录已变化")
+        raise OSError(tr('目录已变化', 'Folder changed'))
     sizes, hashes, skipped = defaultdict(list), defaultdict(list), []
     for item in plan.items:
         if item.signature[2]:
@@ -597,12 +598,12 @@ def stage(plan,groups,selected):
     for group in groups:
         kept=[i for i in group if i.name not in selected]
         if not kept:
-            raise ValueError("每组必须至少保留一份")
+            raise ValueError(tr('每组必须至少保留一份', 'Keep at least one copy in each group.'))
         for item in group:
             if item.name in selected:
                 keepers[item.name]=kept[0]
     if set(keepers)!=set(selected):
-        raise ValueError("选择范围已变化，请重新扫描")
+        raise ValueError(tr('选择范围已变化，请重新扫描', 'Selection changed. Scan again.'))
     return organize(plan,selected,keepers)
 
 
@@ -613,7 +614,7 @@ def moved_path(folder, name, group):
     if group.startswith(RENAME):
         new=group[len(RENAME):]
         if not plain_name(new) or Path(new).suffix != Path(name).suffix:
-            raise ValueError("重命名记录无效")
+            raise ValueError(tr('重命名记录无效', 'Invalid rename record'))
         return folder/new
     return destination(folder,group)/name
 
@@ -623,11 +624,11 @@ def propose(plan,selected,prefix,start=1):
     if (not plain_name(prefix) or prefix.strip()!=prefix or len(prefix)>60
             or re.search(r'[<>:"/\\|?*\x00-\x1f]',prefix)
             or prefix.split('.')[0].rstrip().upper() in RESERVED):
-        raise ValueError("请填写有效前缀（1–60 字，不能含路径、保留名或特殊字符）。")
+        raise ValueError(tr('请填写有效前缀（1–60 字，不能含路径、保留名或特殊字符）。', 'Use a valid prefix of 1–60 characters without paths, reserved names or special characters.'))
     if not isinstance(start,int) or not 0<=start<=999999:
-        raise ValueError("起始号应为 0 到 999999 之间的整数。")
+        raise ValueError(tr('起始号应为 0 到 999999 之间的整数。', 'Start at a number between 0 and 999999.'))
     if check_root(plan.root)!=plan.identity:
-        raise ValueError("目录已改变，请刷新。")
+        raise ValueError(tr('目录已改变，请刷新。', 'Folder changed. Refresh the preview.'))
     result={}
     for item in plan.items:
         if item.name in selected and not item.problem:
@@ -636,17 +637,17 @@ def propose(plan,selected,prefix,start=1):
                 try:
                     require_free(plan.root/new)
                 except FileExistsError:
-                    raise ValueError(f"已有文件「{new}」，请换前缀或起始号。") from None
+                    raise ValueError(tr('已有文件「{}」，请换前缀或起始号。', '“{}” already exists. Change the prefix or starting number.').format(new)) from None
             result[item.name]=new
     if not result or set(result)!=set(selected):
-        raise ValueError("请重新勾选可操作的文件。")
+        raise ValueError(tr('请重新勾选可操作的文件。', 'Select eligible files again.'))
     return result
 
 
 def rename_selected(plan,selected,prefix,start,preview):
     names=propose(plan,selected,prefix,start)
     if names!=preview:
-        raise ValueError("预览已变化，请重新确认。")
+        raise ValueError(tr('预览已变化，请重新确认。', 'Preview changed. Confirm again.'))
     names={k:v for k,v in names.items() if k.casefold()!=v.casefold()}
     return organize(plan,set(names),rename_map=names)
 

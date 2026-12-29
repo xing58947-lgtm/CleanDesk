@@ -1,4 +1,6 @@
-"""CleanDesk 1.1.0-rc.2 · 本地桌面整理助手。用 python CleanDesk.py 启动。"""
+"""CleanDesk 1.2.0-rc.1 · 本地桌面整理助手。用 python CleanDesk.py 启动。"""
+import languages as lang
+from languages import tr
 import ctypes
 import os
 from pathlib import Path
@@ -90,7 +92,7 @@ def desktop():
         out = ctypes.create_unicode_buffer(1024)
         if ctypes.windll.shell32.SHGetFolderPathW(None, 0x10, None, 0, out) == 0 and out.value:
             return Path(out.value)
-        raise OSError("无法定位桌面，请点「选择文件夹」手动指定。")
+        raise OSError(tr('无法定位桌面，请点「选择文件夹」手动指定。', 'Cannot locate your desktop. Use Browse to select it.'))
     return Path.home() / "Desktop"
 
 
@@ -113,7 +115,7 @@ class App:
         self.busy = False
         self.task=self.alarm=self.tray=None
         self.last=""
-        root.title("CleanDesk 1.1.0-rc.2   ·   桌面整理助手")
+
         pick_font(root)
         # Physical pixels per 96-dpi unit; >1 on high-DPI Windows displays.
         try:
@@ -153,14 +155,14 @@ class App:
                 self.drop=Drop(root)
                 root.after(180,self.poll_drop)
             except Exception:
-                self.last="拖放不可用，请选择文件夹"
+                self.last=tr('拖放不可用，请选择文件夹', 'Drag and drop unavailable. Use Browse.')
                 self.task_label()
         root.bind("<Control-a>",lambda e:None if e.widget==self.search else self.toggle_all())
         root.bind("<Control-z>",lambda e:None if e.widget==self.search else self.run(True))
         if core.DEMO.is_dir():
             self.load(core.DEMO)
         else:
-            self.folder.config(text="请选择文件夹")
+            self.folder.config(text=tr('请选择文件夹', 'Select a folder'))
 
     def handle_drop(self,paths):
         if self.busy or self.root.grab_current():
@@ -168,13 +170,13 @@ class App:
         try:
             folder,names=tools.drop_target(paths)
         except (OSError,ValueError) as exc:
-            messagebox.showwarning("未载入",str(exc),parent=self.root)
+            messagebox.showwarning(tr('未载入', 'Could not load'),str(exc),parent=self.root)
             return
-        if not self.load(folder,"已打开目录，请勾选文件"):
+        if not self.load(folder,tr('已打开目录，请勾选文件', 'Folder opened. Select files to organize.')):
             return
         if names:
             self.chosen={i.name for i in self.plan.items if i.name in names and not i.problem}
-            self.notice=f"拖入 {len(names)} 项，已勾选 {len(self.chosen)} 项"
+            self.notice=tr('拖入 {} 项，已勾选 {} 项', 'Dropped {}   ·   Selected {}').format(len(names), len(self.chosen))
             self.render()
 
     def poll_drop(self):
@@ -207,28 +209,30 @@ class App:
         win=tk.Toplevel(parent)
         win.transient(parent)
         win.configure(bg=BG)
-        win.title("CleanDesk   ·   快捷键")
+        win.title(tr('CleanDesk   ·   快捷键', 'CleanDesk   ·   Shortcuts'))
         win.grab_set()
-        self.label(win,"快捷键",size=21,bold=True).pack(anchor="w",padx=22,pady=(18,6))
-        self.label(win,"仅主窗口生效。Ctrl+A 全选和 Ctrl+Z 撤销为固定操作。",MUTED,13).pack(padx=22,pady=(0,15))
+        self.label(win,tr('快捷键', 'Shortcuts'),size=21,bold=True).pack(anchor="w",padx=22,pady=(18,6))
+        self.label(win,tr('仅主窗口生效。Ctrl+A 全选和 Ctrl+Z 撤销为固定操作。', 'Main window only. Ctrl+A selects all and Ctrl+Z undoes the last batch.'),MUTED,13).pack(padx=22,pady=(0,15))
         values={}
+        def shown(key):
+            return tr("未设置","None") if key=="未设置" else key
         for action in tools.DEFAULT:
             row=self.box(win,PAPER)
             row.pack(fill="x",padx=22,pady=1)
-            self.label(row,action).pack(side="left",padx=12)
-            var=tk.StringVar(win,self.keys[action])
+            self.label(row,lang.action_name(action)).pack(side="left",padx=12)
+            var=tk.StringVar(win,shown(self.keys[action]))
             values[action]=var
-            ttk.Combobox(row,width=13,values=tools.CHOICES,state="readonly",textvariable=var,
+            ttk.Combobox(row,width=13,values=[shown(key) for key in tools.CHOICES],state="readonly",textvariable=var,
                          font=self.font).pack(side="right",padx=12,pady=7)
         def close():
             win.destroy()
             parent.grab_set()
         def save():
-            keys={k:v.get() for k,v in values.items()}
+            keys={k:("未设置" if v.get()=="None" else v.get()) for k,v in values.items()}
             try:
                 tools.save_keys(keys)
             except (ValueError,OSError) as err:
-                messagebox.showwarning("未保存",str(err),parent=win)
+                messagebox.showwarning(tr('未保存', 'Not saved'),str(err),parent=win)
                 return
             self.bind_keys(keys)
             close()
@@ -237,9 +241,9 @@ class App:
                 v.set(tools.DEFAULT[k])
         bar=self.box(win,BG)
         bar.pack(fill="x",padx=22,pady=14)
-        self.button(bar,"恢复默认",reset).pack(side="left")
-        self.button(bar,"保存快捷键",save,ACCENT,ACCENT_FG).pack(side="right")
-        self.button(bar,"取消",close).pack(side="right",padx=6)
+        self.button(bar,tr('恢复默认', 'Restore defaults'),reset).pack(side="left")
+        self.button(bar,tr('保存快捷键', 'Save shortcuts'),save,ACCENT,ACCENT_FG).pack(side="right")
+        self.button(bar,tr('取消', 'Cancel'),close).pack(side="right",padx=6)
         win.protocol("WM_DELETE_WINDOW",close)
         win.bind("<Escape>",lambda e:close())
         return win
@@ -252,14 +256,14 @@ class App:
         win=tk.Toplevel(self.root)
         win.transient(self.root)
         win.grab_set()
-        win.title("CleanDesk   ·   文件类型统计")
+        win.title(tr('CleanDesk   ·   文件类型统计', 'CleanDesk   ·   File statistics'))
         win.configure(bg=BG)
         win.geometry("685x490")
         win.minsize(560,330)
         head=self.box(win,BG)
         head.pack(fill="x",padx=22,pady=(19,7))
-        self.label(head,"类型统计",size=22,bold=True).pack(side="left")
-        self.label(win,f"当前预览共 {len(items)} 个文件，合计 {display_size(total)}。按文件大小占比排序。",MUTED,13).pack(anchor="w",padx=23)
+        self.label(head,tr('类型统计', 'Statistics'),size=22,bold=True).pack(side="left")
+        self.label(win,tr('当前预览共 {} 个文件，合计 {}。按文件大小占比排序。', '{} files   ·   {} total   ·   Sorted by disk usage').format(len(items), display_size(total)),MUTED,13).pack(anchor="w",padx=23)
         frame=self.box(win,PAPER)
         frame.pack(fill="both",expand=True,padx=22,pady=17)
         c=tk.Canvas(frame,bg=PAPER,highlightthickness=0)
@@ -276,16 +280,16 @@ class App:
             c.config(scrollregion=(0,0,w,max(c.winfo_height(),len(rows)*50+45)))
             def text(x,y,s,anchor="w",color=INK):
                 c.create_text(x,y,text=s,font=self.small,fill=color,anchor=anchor)
-            text(15,22,"扩展名" if extension else "分类",color=MUTED)
-            for x,s in [(w-194,"占比"),(w-118,"数量"),(w-17,"大小")]:
+            text(15,22,tr('扩展名', 'Extension') if extension else tr('分类', 'Category'),color=MUTED)
+            for x,s in [(w-194,tr('占比', 'Share')),(w-118,tr('数量', 'Count')),(w-17,tr('大小', 'Size'))]:
                 text(x,22,s,"e",MUTED)
             if not rows:
-                text(20,77,"没有匹配文件")
+                text(20,77,tr('没有匹配文件', 'No matching files'))
             for n,(name,(num,size)) in enumerate(rows):
                 y=n*50+68
                 color=COLORS.get(name,BLUE)
                 ratio=size/total if total else 0
-                text(15,y,self.shorten(name,115))
+                text(15,y,self.shorten(name if extension else lang.category(name),115))
                 c.create_line(140,y,w-260,y,width=9,fill=LINE,capstyle="round")
                 if ratio:
                     c.create_line(140,y,140+(w-400)*ratio,y,width=9,fill=color,capstyle="round")
@@ -295,10 +299,10 @@ class App:
         def toggle():
             nonlocal extension
             extension=not extension
-            change.config(text="按分类查看" if extension else "按扩展名查看")
+            change.config(text=tr('按分类查看', 'By category') if extension else tr('按扩展名查看', 'By extension'))
             c.yview_moveto(0)
             draw()
-        change=self.button(head,"按扩展名查看",toggle,SOFT,BLUE)
+        change=self.button(head,tr('按扩展名查看', 'By extension'),toggle,SOFT,BLUE)
         change.pack(side="right")
         c.bind("<Configure>",draw)
         win.bind("<Escape>",lambda e:win.destroy())
@@ -308,7 +312,7 @@ class App:
         if self.busy:
             return
         win=tk.Toplevel(self.root)
-        win.title("CleanDesk   ·   设置中心")
+        win.title(tr('CleanDesk   ·   设置中心', 'CleanDesk   ·   Settings'))
         win.configure(bg=BG)
         win.transient(self.root)
         win.resizable(False,False)
@@ -316,9 +320,9 @@ class App:
         top=self.box(win,BG)
         top.pack(fill="x",padx=24,pady=(20,12))
         tk.Label(top,image=self.logo,bg=BG,bd=0).pack(side="left",padx=(0,12))
-        self.label(top,"设置中心",size=22,bold=True).pack(side="left")
-        self.label(top,"CleanDesk   /   1.1.0-rc.2",MUTED,13).pack(side="right")
-        reason="仅支持 Windows"
+        self.label(top,tr('设置中心', 'Settings'),size=22,bold=True).pack(side="left")
+        self.label(top,"CleanDesk   /   1.2.0-rc.1",MUTED,13).pack(side="right")
+        reason=tr('仅支持 Windows', 'Windows only')
         try:
             startup=prefs.startup_state()
         except OSError as e:
@@ -338,14 +342,14 @@ class App:
             hint=self.label(card,desc,MUTED,13)
             hint.configure(wraplength=475,justify="left")
             hint.pack(anchor="w",padx=(39,20),pady=(0,13))
-        option("深色模式","主窗口、文件预览和设置窗口同步切换。",dark)
-        option("关闭窗口时收起到托盘","点击托盘图标恢复窗口。可在此页点「退出程序」完全关闭。",tray,os.name=="nt")
-        option("登录 Windows 时启动","登录当前账户后打开示例桌面。不会恢复定时任务或移动文件。" if startup is not None else reason,login,startup is not None)
-        self.label(win,"定时整理单独开启，仅在本次运行期间有效。",MUTED,13).pack(anchor="w",padx=25,pady=13)
+        option(tr('深色模式', 'Dark mode'),tr('主窗口、文件预览和设置窗口同步切换。', 'Use a dark background throughout CleanDesk.'),dark)
+        option(tr('关闭窗口时收起到托盘', 'Minimize to tray on close'),tr('点击托盘图标恢复窗口。可在此页点「退出程序」完全关闭。', 'Click the tray icon to restore. Use Quit here to exit completely.'),tray,os.name=="nt")
+        option(tr('登录 Windows 时启动', 'Start at Windows sign-in'),tr('登录当前账户后打开示例桌面。不会恢复定时任务或移动文件。', 'Open the demo on sign-in. No scheduled tasks will resume or move files.') if startup is not None else reason,login,startup is not None)
+        self.label(win,tr('定时整理单独开启，仅在本次运行期间有效。', 'Schedules only run during the current session.'),MUTED,13).pack(anchor="w",padx=25,pady=13)
         def save():
             change=startup is not None and startup!=login.get()
-            if change and login.get() and not messagebox.askokcancel("添加登录启动项",
-                    "为当前 Windows 用户添加 CleanDesk 启动项？\n\n"+str(prefs.HOME)+"\n\n可随时在此关闭。",default="cancel",parent=win):
+            if change and login.get() and not messagebox.askokcancel(tr('添加登录启动项', 'Start at sign-in'),
+                    tr('为当前 Windows 用户添加 CleanDesk 启动项？\n\n', 'Start CleanDesk when you sign in to Windows?\n\n')+str(prefs.HOME)+tr('\n\n可随时在此关闭。', '\n\nYou can turn this off in Settings.'),default="cancel",parent=win):
                 return
             try:
                 if change:
@@ -354,7 +358,7 @@ class App:
                     prefs.set_marker(core.STATE,"close.tray",tray.get())
                     self.to_tray=tray.get()
             except OSError as e:
-                messagebox.showerror("设置未全部保存",str(e),parent=win)
+                messagebox.showerror(tr('设置未全部保存', 'Some settings could not be saved'),str(e),parent=win)
                 return
             switch=dark.get()!=self.dark
             win.destroy()
@@ -365,10 +369,10 @@ class App:
             self.close()
         footer=self.box(win,PAPER)
         footer.pack(fill="x")
-        self.button(footer,"快捷键",lambda:self.key_options(win),SOFT,BLUE).pack(side="left",padx=(12,0))
-        self.button(footer,"退出程序",quit_app,PAPER,"#FEA4AF" if self.dark else "#A33544").pack(side="left",padx=12,pady=14)
-        self.button(footer,"保存设置",save,ACCENT,ACCENT_FG).pack(side="right",padx=(8,22))
-        self.button(footer,"取消",win.destroy).pack(side="right")
+        self.button(footer,tr('快捷键', 'Shortcuts'),lambda:self.key_options(win),SOFT,BLUE).pack(side="left",padx=(12,0))
+        self.button(footer,tr('退出程序', 'Quit'),quit_app,PAPER,"#FEA4AF" if self.dark else "#A33544").pack(side="left",padx=12,pady=14)
+        self.button(footer,tr('保存设置', 'Save settings'),save,ACCENT,ACCENT_FG).pack(side="right",padx=(8,22))
+        self.button(footer,tr('取消', 'Cancel'),win.destroy).pack(side="right")
         win.bind("<Escape>",lambda e:win.destroy())
         return win
 
@@ -391,7 +395,23 @@ class App:
             else:
                 marker.unlink(missing_ok=True)
         except OSError:
-            messagebox.showwarning("外观","本次切换有效，无法保存偏好。",parent=self.root)
+            messagebox.showwarning(tr('外观', 'Appearance'),tr('本次切换有效，无法保存偏好。', 'Theme changed for this session only.'),parent=self.root)
+        self.rebuild()
+
+    def change_language(self):
+        if self.busy or self.root.grab_current():
+            return
+        try:
+            core.STATE.mkdir(parents=True, exist_ok=True)
+            core.safe_folder(core.STATE)
+            lang.select(core.STATE, tr("en","zh"))
+        except OSError as error:
+            messagebox.showerror(tr("无法保存语言","Language not saved"),str(error),parent=self.root)
+            return
+        self.notice=self.last=""
+        self.rebuild()
+
+    def rebuild(self):
         offset=self.list.yview()[0]
         for widget in self.root.winfo_children():
             widget.destroy()
@@ -402,16 +422,18 @@ class App:
             self.render()
             self.list.yview_moveto(offset)
         else:
-            self.folder.config(text="请选择文件夹")
+            self.folder.config(text=tr('请选择文件夹', 'Select a folder'))
 
     def change_size(self,event=None):
+        if event is not None:
+            self.text_size.set(list(self.sizes)[event.widget.current()])
         self.fit_fonts()
         try:
             core.STATE.mkdir(parents=True,exist_ok=True)
             core.safe_folder(core.STATE)
             (core.STATE/"text-size.txt").write_text(self.text_size.get(),encoding="utf8")
         except OSError:
-            messagebox.showwarning("字号","本次调整有效，无法保存字号。",parent=self.root)
+            messagebox.showwarning(tr('字号', 'Text size'),tr('本次调整有效，无法保存字号。', 'Text size changed for this session only.'),parent=self.root)
 
     def fit_fonts(self,event=None):
         if event is not None and event.widget!=self.root:
@@ -437,6 +459,7 @@ class App:
 
     def build(self):
         root=self.root
+        root.title(tr('CleanDesk 1.2.0-rc.1   ·   桌面整理助手', 'CleanDesk 1.2.0-rc.1   ·   Desktop organizer'))
         palette(self.dark)
         root.configure(bg=BG)
         style=ttk.Style(root)
@@ -473,11 +496,12 @@ class App:
         top.pack(fill="x")
         tk.Label(top,image=self.logo,bd=0,bg=BG).pack(side="left",padx=(27,10),pady=13)
         self.label(top,"CleanDesk",size=23,bold=True).pack(side="left")
-        self.button(top,"设置中心",self.preferences,SOFT,BLUE,10).pack(side="left",padx=16)
-        self.button(top,"选择文件夹",self.pick,SOFT,BLUE).pack(side="right",padx=(5,26))
-        self.button(top,"我的桌面",self.use_desktop).pack(side="right",padx=3)
-        self.button(top,"示例桌面",lambda:self.load(core.DEMO)).pack(side="right")
-        self.button(top,"分类管理",self.settings,BG,BLUE).pack(side="right",padx=3)
+        self.button(top,tr('设置中心', 'Settings'),self.preferences,SOFT,BLUE,8).pack(side="left",padx=(12,4))
+        self.button(top,tr("English","中文"),self.change_language,BG,BLUE,6).pack(side="left")
+        self.button(top,tr('选择文件夹', 'Browse'),self.pick,SOFT,BLUE).pack(side="right",padx=(5,26))
+        self.button(top,tr('我的桌面', 'Desktop'),self.use_desktop).pack(side="right",padx=3)
+        self.button(top,tr('示例桌面', 'Demo'),lambda:self.load(core.DEMO)).pack(side="right")
+        self.button(top,tr('分类管理', 'Rules'),self.settings,BG,BLUE).pack(side="right",padx=3)
         self.line(root)
 
         panel = self.box(root, BG)
@@ -486,21 +510,22 @@ class App:
         self.folder.pack(side="left")
         self.tag = self.label(panel,"",BLUE,12,True)
         self.tag.pack(side="left",padx=12,ipadx=9,ipady=3)
-        self.button(panel,"刷新",self.reload,PAPER).pack(side="right")
-        self.button(panel,"打开目录",self.open_dir,PAPER).pack(side="right",padx=7)
-        self.button(panel,"查找重复",self.find_copies,SOFT,BLUE).pack(side="right")
-        selector=ttk.Combobox(panel,textvariable=self.text_size,values=list(self.sizes),
-                              state="readonly",width=5,font=self.controls)
+        self.button(panel,tr('刷新', 'Refresh'),self.reload,PAPER).pack(side="right")
+        self.button(panel,tr('打开目录', 'Open'),self.open_dir,PAPER).pack(side="right",padx=7)
+        self.button(panel,tr('查找重复', 'Duplicates'),self.find_copies,SOFT,BLUE).pack(side="right")
+        selector=ttk.Combobox(panel,values=tr(list(self.sizes),["Normal","Large","XL"]),
+                              state="readonly",width=tr(5,7),font=self.controls)
+        selector.current(list(self.sizes).index(self.text_size.get()))
         selector.pack(side="right",padx=(5,12),ipady=2)
         selector.bind("<<ComboboxSelected>>",self.change_size)
-        self.label(panel,"字号",MUTED,13).pack(side="right")
+        self.label(panel,tr('字号', 'Text'),MUTED,13).pack(side="right")
         self.path = self.label(root,"",MUTED,13)
         self.path.pack(fill="x",padx=28,pady=(0,8))
         self.path.bind("<Configure>",lambda e:self.show_path())
 
         strip=self.box(root,BG)
         strip.pack(fill="x",padx=27,pady=(0,12))
-        self.label(strip,"按类勾选",MUTED,13,True).pack(side="left",padx=(0,14))
+        self.label(strip,tr('按类勾选', 'Select by'),MUTED,13,True).pack(side="left",padx=(0,14))
         rail=self.box(strip,BG)
         rail.pack(fill="x",expand=True)
         self.groups=tk.Canvas(rail,bg=BG,highlightthickness=0,height=40,width=1,cursor="hand2")
@@ -512,10 +537,10 @@ class App:
         foot = self.box(root,PAPER)
         foot.pack(side="bottom",fill="x")
         self.line(root,side="bottom")
-        self.go = self.button(foot,"整理所选",self.run,ACCENT,ACCENT_FG,18)
+        self.go = self.button(foot,tr('整理所选', 'Organize'),self.run,ACCENT,ACCENT_FG,18)
         self.go.config(state="disabled")
         self.go.pack(side="right",padx=(7,27),pady=17)
-        self.back = self.button(foot,"撤销上次",lambda:self.run(True),SOFT,BLUE,14)
+        self.back = self.button(foot,tr('撤销上次', 'Undo'),lambda:self.run(True),SOFT,BLUE,14)
         self.back.config(state="disabled")
         self.back.pack(side="right",padx=4,pady=17)
         details = self.box(foot,PAPER)
@@ -527,31 +552,31 @@ class App:
 
         tools=self.box(root,BG)
         tools.pack(side="bottom",fill="x",padx=26,pady=(0,9))
-        self.button(tools,"定时整理",self.schedule,SOFT,BLUE).pack(side="left")
+        self.button(tools,tr('定时整理', 'Schedule'),self.schedule,SOFT,BLUE).pack(side="left")
         self.clock=self.label(tools,"",MUTED,13)
         self.clock.pack(side="left",padx=12)
-        self.button(tools,"收起到托盘",self.hide,PAPER,BLUE).pack(side="right")
-        self.button(tools,"操作历史",self.records_window,PAPER,BLUE).pack(side="right",padx=7)
-        self.button(tools,"类型统计",self.statistics,PAPER,BLUE).pack(side="right",padx=(7,0))
-        self.button(tools,"批量重命名",lambda:self.records_window(True),PAPER,BLUE).pack(side="right")
+        self.button(tools,tr('收起到托盘', 'Tray'),self.hide,PAPER,BLUE).pack(side="right")
+        self.button(tools,tr('操作历史', 'History'),self.records_window,PAPER,BLUE).pack(side="right",padx=7)
+        self.button(tools,tr('类型统计', 'Stats'),self.statistics,PAPER,BLUE).pack(side="right",padx=(7,0))
+        self.button(tools,tr('批量重命名', 'Rename'),lambda:self.records_window(True),PAPER,BLUE).pack(side="right")
         self.task_label()
         card = tk.Frame(root,bg=PAPER,highlightbackground=LINE,highlightthickness=1)
         card.pack(fill="both",expand=True,padx=26,pady=(0,9))
         bar = self.box(card,PAPER)
         bar.pack(fill="x",padx=17,pady=6)
-        self.heading = self.label(bar,"整理预览",size=16,bold=True)
+        self.heading = self.label(bar,tr('整理预览', 'Preview'),size=16,bold=True)
         self.heading.pack(side="left")
         self.counts = self.label(bar,"",MUTED,13)
         self.counts.pack(side="left",padx=16)
-        self.bulk = self.button(bar,"取消全选",self.toggle_all,PAPER,BLUE,4)
+        self.bulk = self.button(bar,tr('取消全选', 'Deselect all'),self.toggle_all,PAPER,BLUE,4)
         self.bulk.pack(side="right")
-        self.button(bar,"清空",lambda:self.query.set(""),PAPER,MUTED,5).pack(side="right",padx=6)
+        self.button(bar,tr('清空', 'Clear'),lambda:self.query.set(""),PAPER,MUTED,5).pack(side="right",padx=6)
         self.search=tk.Entry(bar,textvariable=self.query,bg=PAPER,fg=INK,selectbackground=SOFT,selectforeground=INK,insertbackground=INK,
-                             width=13,font=self.controls,relief="flat",highlightthickness=1,
+                             width=tr(13,10),font=self.controls,relief="flat",highlightthickness=1,
                              highlightbackground=LINE,highlightcolor=BLUE)
         self.search.pack(side="right",ipady=5)
         self.search.bind("<Escape>",lambda e:self.query.set(""))
-        self.label(bar,"搜索",MUTED,13).pack(side="right",padx=8)
+        self.label(bar,tr('搜索', 'Search'),MUTED,13).pack(side="right",padx=8)
         self.line(card)
         header = tk.Canvas(card,height=35,highlightthickness=0,bg=BG)
         header.pack(fill="x")
@@ -610,7 +635,7 @@ class App:
         x=0
         for name,(n,t) in totals.items():
             color=COLORS.get(name,BLUE)
-            label=f"{name}   {n}/{t}"
+            label=f"{lang.category(name)}   {n}/{t}"
             end=x+self.meta.measure(label)+43
             c.create_line(x+16,20,end-16,20,width=32,capstyle="round",fill=PAPER if n else blend(PAPER,BG,.5))
             c.create_oval(x+12,16,x+20,24,fill=color,outline="")
@@ -618,7 +643,7 @@ class App:
             self.chips.append((x,end,name))
             x=end+9
         if not totals:
-            c.create_text(0,20,text="暂无可选分类",anchor="w",font=self.meta,fill=MUTED)
+            c.create_text(0,20,text=tr('暂无可选分类', 'No categories available'),anchor="w",font=self.meta,fill=MUTED)
         width=c.winfo_width()
         c.configure(scrollregion=(0,0,max(x,width),40))
         if x>width:
@@ -629,7 +654,7 @@ class App:
             c.xview_moveto(0)
 
     def exception(self, kind, error, tb):
-        messagebox.showerror("操作未完成",f"{error}\n\n请刷新预览，检查文件和撤销记录。",parent=self.root)
+        messagebox.showerror(tr('操作未完成', 'Operation incomplete'),tr('{}\n\n请刷新预览，检查文件和撤销记录。', '{}\n\nRefresh the preview and check files and undo history.').format(error),parent=self.root)
 
     def front(self):
         self.root.deiconify()
@@ -643,11 +668,11 @@ class App:
             return
         try:
             if os.name!="nt":
-                raise OSError("原生托盘仅支持 Windows。")
+                raise OSError(tr('原生托盘仅支持 Windows。', 'The system tray requires Windows.'))
             from wintray import Tray
             self.tray=Tray(self.root)
         except Exception as exc:
-            messagebox.showwarning("未能收起",f"{exc}\n可用窗口右上角的最小化按钮，定时任务仍会运行。",parent=self.root)
+            messagebox.showwarning(tr('未能收起', 'Cannot minimize to tray'),tr('{}\n可用窗口右上角的最小化按钮，定时任务仍会运行。', '{}\nMinimize the window instead. Your schedule will keep running.').format(exc),parent=self.root)
             return
         self.root.withdraw()
         self.root.after(250,self.check_tray)
@@ -665,16 +690,18 @@ class App:
     def task_label(self):
         t=self.task
         if not t:
-            text=self.last or "定时整理未开启"
+            text=self.last or tr('定时整理未开启', 'Off')
         else:
             minutes=max(1,int((t.next_run-time.monotonic()+59)//60))
-            mode="自动整理" if t.auto else "仅提醒"
-            text=f"{mode}  ·  {self.shorten(t.folder.name,95)}  ·  约 {minutes} 分钟后检查"
+            mode=tr('自动整理', 'Auto') if t.auto else tr('仅提醒', 'Reminder')
+            text=tr('{}  ·  {}  ·  约 {} 分钟后检查', '{}  ·  {}  ·  {} min').format(mode, self.shorten(t.folder.name, 95), minutes)
             if self.last:
                 text+="   "+self.last
         self.clock.config(text=self.shorten(text,210))
 
-    def stop_task(self,note="已停止定时任务"):
+    def stop_task(self,note=None):
+        if note is None:
+            note=tr("已停止定时任务","Schedule stopped")
         if self.alarm:
             self.root.after_cancel(self.alarm)
         self.alarm=None
@@ -693,19 +720,19 @@ class App:
             try:
                 n,errors=t.check()
                 t.next_run=time.monotonic()+60*t.minutes
-                self.last=(f"已整理 {n} 项" if t.auto else f"可整理 {n} 项") if n else "本次无移动"
+                self.last=(tr('已整理 {} 项', 'Organized {}').format(n) if t.auto else tr('可整理 {} 项', '{} ready').format(n)) if n else tr('本次无移动', 'No files moved')
                 if n and t.auto and self.plan.root==t.folder:
                     self.load(t.folder,self.last)
                 if errors:
-                    raise OSError(f"{n} 项已移动。部分文件未能移动。\n"+'\n'.join(errors[:3]))
+                    raise OSError(tr('{} 项已移动。部分文件未能移动。\n', '{} moved. Some files could not be moved.\n').format(n)+'\n'.join(errors[:3]))
                 if n and not t.auto:
                     self.front()
-                    if messagebox.askyesno("CleanDesk 提醒",f"{t.folder}\n\n有 {n} 个文件可整理。打开这个文件夹的完整预览？\n本次没有移动文件。",parent=self.root):
-                        self.load(t.folder,"请手动勾选要整理的文件")
+                    if messagebox.askyesno(tr('CleanDesk 提醒', 'CleanDesk reminder'),tr('{}\n\n有 {} 个文件可整理。打开这个文件夹的完整预览？\n本次没有移动文件。', '{}\n\n{} files are ready. Open the full preview? No files have been moved.').format(t.folder, n),parent=self.root):
+                        self.load(t.folder,tr('请手动勾选要整理的文件', 'Select files to organize'))
             except Exception as error:
-                self.stop_task("异常已停止，请检查任务")
+                self.stop_task(tr('异常已停止，请检查任务', 'Schedule stopped after an error'))
                 self.front()
-                messagebox.showwarning("定时任务已停止",str(error),parent=self.root)
+                messagebox.showwarning(tr('定时任务已停止', 'Schedule stopped'),str(error),parent=self.root)
             finally:
                 self.busy=False
         if self.task:
@@ -716,21 +743,21 @@ class App:
         if not self.plan or self.busy:
             return
         win=tk.Toplevel(self.root)
-        win.title("CleanDesk   ·   定时整理")
+        win.title(tr('CleanDesk   ·   定时整理', 'CleanDesk   ·   Schedule'))
         win.transient(self.root)
         win.configure(bg=BG)
         win.grab_set()
         win.resizable(False,False)
         t=self.task
         path=self.plan.root
-        self.label(win,"定时整理",size=22,bold=True).pack(anchor="w",padx=24,pady=(20,6))
+        self.label(win,tr('定时整理', 'Schedule'),size=22,bold=True).pack(anchor="w",padx=24,pady=(20,6))
         def line(text,color=MUTED):
             label=self.label(win,text,color,13)
             label.configure(wraplength=514,justify="left")
             label.pack(anchor="w",padx=24,pady=4)
         if t:
-            line(f"运行中   ·   {'自动整理' if t.auto else '仅提醒'}   ·   每 {t.minutes} 分钟\n{t.folder}",BLUE)
-        line("本次设置的目标文件夹",MUTED)
+            line(tr('运行中   ·   {}   ·   每 {} 分钟\n{}', 'Running   ·   {}   ·   Every {} min\n{}').format(tr('自动整理', 'Auto') if t.auto else tr('仅提醒', 'Reminder'), t.minutes, t.folder),BLUE)
+        line(tr('本次设置的目标文件夹', 'Target folder'),MUTED)
         line(str(path),INK)
         card=self.box(win,PAPER)
         card.pack(fill="x",padx=24,pady=12)
@@ -745,16 +772,16 @@ class App:
                                font=self.small,padx=5,pady=7,bg=PAPER,fg=INK,selectcolor=SOFT,
                                activebackground=SOFT,activeforeground=INK,highlightthickness=0,
                                relief="flat",bd=0,cursor="hand2").pack(side="left",padx=3)
-        options("检查间隔",minutes,[(m,f"{m} 分钟") for m in (1,5,15,30,60,120)])
-        options("处理方式",auto,[(False,"只提醒我"),(True,"自动整理")])
-        line("自动整理会移动此目录第一层所有符合分类规则的文件，包含未勾选和后来新增的文件。最近 2 分钟修改的文件暂时跳过。")
-        line("切换预览不会更换任务目录。仅本次运行有效，退出程序或保存新规则会停止任务。")
-        line("收起到托盘后点击图标即可恢复。定时任务不会自动查重。")
+        options(tr('检查间隔', 'Interval'),minutes,[(m,tr('{} 分钟', '{}m').format(m)) for m in (1,5,15,30,60,120)])
+        options(tr('处理方式', 'Mode'),auto,[(False,tr('只提醒我', 'Remind me')),(True,tr('自动整理', 'Auto-organize'))])
+        line(tr('自动整理会移动此目录第一层所有符合分类规则的文件，包含未勾选和后来新增的文件。最近 2 分钟修改的文件暂时跳过。', 'Auto-organize moves all eligible top-level files, including unchecked and new files. Files modified in the last two minutes are skipped.'))
+        line(tr('切换预览不会更换任务目录。仅本次运行有效，退出程序或保存新规则会停止任务。', 'Changing the preview will not change this folder. Quitting or saving rules stops the schedule.'))
+        line(tr('收起到托盘后点击图标即可恢复。定时任务不会自动查重。', 'Click the tray icon to restore the window. Scheduled runs do not scan for duplicates.'))
         footer=self.box(win,PAPER)
         footer.pack(fill="x",pady=(15,0))
         def enable():
-            if auto.get() and not messagebox.askokcancel("允许定时移动文件？",
-                    f"{path}\n\n每 {minutes.get()} 分钟自动整理所有符合条件的文件，包括未勾选的文件。将按批次记录撤销。",parent=win,default="cancel"):
+            if auto.get() and not messagebox.askokcancel(tr('允许定时移动文件？', 'Allow scheduled moves?'),
+                    tr('{}\n\n每 {} 分钟自动整理所有符合条件的文件，包括未勾选的文件。将按批次记录撤销。', '{}\n\nEvery {} minutes, move all eligible files, including unchecked files? Each batch can be undone.').format(path, minutes.get()),parent=win,default="cancel"):
                 return
             self.stop_task("")
             self.task=Task(self.plan,minutes.get(),auto.get())
@@ -764,9 +791,9 @@ class App:
             self.stop_task()
             win.destroy()
         if t:
-            self.button(footer,"停止任务",stop,SOFT,BLUE).pack(side="left",padx=18)
-        self.button(footer,"替换当前任务" if t else "开启任务",enable,ACCENT,ACCENT_FG).pack(side="right",padx=18,pady=14)
-        self.button(footer,"取消",win.destroy).pack(side="right")
+            self.button(footer,tr('停止任务', 'Stop'),stop,SOFT,BLUE).pack(side="left",padx=18)
+        self.button(footer,tr('替换当前任务', 'Replace schedule') if t else tr('开启任务', 'Start'),enable,ACCENT,ACCENT_FG).pack(side="right",padx=18,pady=14)
+        self.button(footer,tr('取消', 'Cancel'),win.destroy).pack(side="right")
         win.bind("<Escape>",lambda e:win.destroy())
         return win
 
@@ -840,7 +867,7 @@ class App:
     def show_path(self):
         if self.plan:
             if self.plan.root == core.DEMO:
-                self.path.config(text="这里是练习目录。可拖入同一目录下的文件或一个文件夹，确认后才会移动。")
+                self.path.config(text=tr('这里是练习目录。可拖入同一目录下的文件或一个文件夹，确认后才会移动。', 'Try the demo first. Drop files from one folder or a single folder to preview them.'))
             else:
                 self.path.config(text=self.shorten(str(self.plan.root),max(240,self.path.winfo_width()),True,self.controls))
 
@@ -849,7 +876,7 @@ class App:
             plan=core.scan(folder)
             recent=core.history(plan)
         except (OSError,core.sqlite3.Error) as e:
-            messagebox.showerror("无法打开",str(e),parent=self.root)
+            messagebox.showerror(tr('无法打开', 'Could not open folder'),str(e),parent=self.root)
             return
         self.query.set("")
         self.plan,self.recent=plan,recent
@@ -865,8 +892,8 @@ class App:
     def describe(self):
         plan=self.plan
         demo=plan.root==core.DEMO
-        self.folder.config(text=self.shorten(plan.root.name,174,font=self.caption_fonts[(23,True)]))
-        self.tag.config(text="练习模式" if demo else "实际文件夹",anchor="center",
+        self.folder.config(text=self.shorten(tr(plan.root.name,"Demo") if demo else plan.root.name,174,font=self.caption_fonts[(23,True)]))
+        self.tag.config(text=tr('练习模式', 'Practice') if demo else tr('实际文件夹', 'Live files'),anchor="center",
                         bg=("#18483E" if demo else "#503A22") if self.dark else ("#DDF5E9" if demo else "#FFF0D7"),
                         fg=("#80E7C2" if demo else "#FFCB88") if self.dark else ("#116B53" if demo else "#8B5105"))
         self.show_path()
@@ -893,7 +920,7 @@ class App:
     def pick(self):
         self.busy=True
         try:
-            path=filedialog.askdirectory(parent=self.root,title="选择需要预览的文件夹",mustexist=True)
+            path=filedialog.askdirectory(parent=self.root,title=tr('选择需要预览的文件夹', 'Select a folder to preview'),mustexist=True)
         finally:
             self.busy=False
         if path:
@@ -949,7 +976,7 @@ class App:
         c=self.header
         w=c.winfo_width()
         c.delete("all")
-        for index,(x,title) in enumerate([(58,"文件名"),(w-364,"大小"),(w-235,"归档至")]):
+        for index,(x,title) in enumerate([(58,tr('文件名', 'File name')),(w-364,tr('大小', 'Size')),(w-235,tr('归档至', 'Destination'))]):
             active=index==self.sort_by
             mark=("  ↓" if self.descending else "  ↑") if active else "  ↕"
             c.create_text(x,17,text=title+mark,font=self.meta,anchor="w",fill=BLUE if active else MUTED)
@@ -962,25 +989,25 @@ class App:
         valid=sum(not i.problem for i in rows)
         count=len(self.chosen)
         size=sum(i.signature[2] for i in rows if i.name in self.chosen)
-        self.bulk.config(text="取消全选" if count==valid and count else "全选",
+        self.bulk.config(text=tr('取消全选', 'Deselect all') if count==valid and count else tr('全选', 'Select all'),
                          state="normal" if valid else "disabled")
-        self.go.config(text=f"整理所选  ( {count} )",state="normal" if count else "disabled",
+        self.go.config(text=tr('整理所选  ( {} )', 'Organize ({})').format(count),state="normal" if count else "disabled",
                        bg=ACCENT if count else LINE)
         self.back.config(state="normal" if self.recent else "disabled")
-        self.counts.config(text=f"可整理 {valid} 项     已跳过 {self.plan.ignored+len(rows)-valid} 项")
+        self.counts.config(text=tr('可整理 {} 项     已跳过 {} 项', '{} ready   ·   {} skipped').format(valid, self.plan.ignored + len(rows) - valid))
         if self.query.get().strip():
-            self.counts.config(text=f"匹配 {len(rows)} 项")
-        self.summary.config(text=self.notice or f"已选 {count} 个文件   ·   {display_size(size)}")
-        self.note.config(text="仅整理当前层，跳过快捷方式和同名文件。")
+            self.counts.config(text=tr('匹配 {} 项', '{} matches').format(len(rows)))
+        self.summary.config(text=self.notice or tr('已选 {} 个文件   ·   {}', '{} selected   ·   {}').format(count, display_size(size)))
+        self.note.config(text=tr("仅整理当前层，跳过快捷方式和同名文件。","Top level only. Shortcuts and conflicts skipped."))
         c=self.list
         w,h=c.winfo_width(),c.winfo_height()
         c.delete("all")
         c.config(scrollregion=(0,0,w,max(h,48*len(rows))))
         if not rows:
-            c.create_text(w//2,h//2-20,text="没有匹配的文件" if self.query.get().strip() else "当前没有待整理的文件",fill=INK,font=(FONT,-18,"bold"))
-            hint="点击「撤销上次」可把文件移回原位。" if self.recent else "可换个文件夹，或添加图片、文档等文件后刷新。"
+            c.create_text(w//2,h//2-20,text=tr('没有匹配的文件', 'No matching files') if self.query.get().strip() else tr('当前没有待整理的文件', 'No files to organize'),fill=INK,font=(FONT,-18,"bold"))
+            hint=tr('点击「撤销上次」可把文件移回原位。', 'Use Undo to restore the last batch.') if self.recent else tr('可换个文件夹，或添加图片、文档等文件后刷新。', 'Choose another folder or add files and refresh.')
             if self.query.get().strip():
-                hint="清空搜索框查看全部文件。"
+                hint=tr('清空搜索框查看全部文件。', 'Clear search to see all files.')
             c.create_text(w//2,h//2+17,text=hint,font=self.body,fill=MUTED)
         self.drawn_range=None
         if rows:
@@ -1018,10 +1045,13 @@ class App:
             put(w-364,display_size(item.signature[2]),font=self.meta)
             put(w-262,"→",MUTED,self.badge)
             if item.problem:
-                put(w-235,item.problem,"#FFB581" if self.dark else "#9F510D")
+                put(w-235,{"同名，跳过":tr("同名，跳过","Conflict"),"目录不可用":tr("目录不可用","Unavailable")}.get(item.problem,item.problem),"#FFB581" if self.dark else "#9F510D")
             else:
                 x=w-235
-                name=self.shorten(item.group,max(40,w-x-29),font=self.badge)
+                display=lang.category(item.group)
+                if display!=item.group:
+                    display+=" · "+item.group
+                name=self.shorten(display,max(40,w-x-29),font=self.badge)
                 width=self.badge.measure(name)+18
                 tint="#"+"".join(f"{round(a*.13+b*.87)//257:02x}" for a,b in zip(c.winfo_rgb(color),c.winfo_rgb(PAPER)))
                 self.rounded(c,x,y-12,x+width,y+12,6,fill=tint,outline="")
@@ -1031,23 +1061,23 @@ class App:
         if self.busy:
             return
         win=tk.Toplevel(self.root)
-        win.title("CleanDesk   ·   分类管理")
+        win.title(tr('CleanDesk   ·   分类管理', 'CleanDesk   ·   Rules'))
         win.transient(self.root)
         win.configure(bg=BG)
         win.geometry(f"{min(760,win.winfo_screenwidth()-40)}x{min(580,win.winfo_screenheight()-90)}")
         win.minsize(600,410)
         win.grab_set()
-        self.label(win,"分类管理",size=23,bold=True).pack(anchor="w",padx=24,pady=(18,5))
-        self.label(win,"直接修改分类名或后缀，多个后缀用空格或逗号分隔。保存只影响后续整理。",MUTED,13).pack(anchor="w",padx=24)
+        self.label(win,tr('分类管理', 'Rules'),size=23,bold=True).pack(anchor="w",padx=24,pady=(18,5))
+        self.label(win,tr('直接修改分类名或后缀，多个后缀用空格或逗号分隔。保存只影响后续整理。', 'Folder names are literal. Separate extensions with commas or spaces. Saving affects future moves.'),MUTED,13).pack(anchor="w",padx=24)
         footer=self.box(win,PAPER)
         footer.pack(side="bottom",fill="x")
         area=self.box(win,BG)
         area.pack(fill="both",expand=True,padx=24,pady=15)
         title=self.box(area,BG)
         title.pack(fill="x",pady=(0,6))
-        self.label(title,"分类文件夹",MUTED,13,True).place(x=10,y=8)
-        self.label(title,"扩展名",MUTED,13,True).place(x=197,y=8)
-        self.button(title,"＋ 新增分类",lambda:add("",(),True),SOFT,BLUE).pack(side="right")
+        self.label(title,tr('分类文件夹', 'Folder name'),MUTED,13,True).place(x=10,y=8)
+        self.label(title,tr("扩展名","Extensions"),MUTED,13,True).place(x=tr(197,300),y=8)
+        self.button(title,tr('＋ 新增分类', '+ Add rule'),lambda:add("",(),True),SOFT,BLUE).pack(side="right")
         canvas=tk.Canvas(area,bg=PAPER,highlightthickness=0)
         scroll=ttk.Scrollbar(area,orient="vertical",command=canvas.yview)
         scroll.pack(side="right",fill="y")
@@ -1070,14 +1100,18 @@ class App:
                 return entry
             key=field(name)
             key.place(x=0,y=0,width=170,relheight=1)
+            if lang.category(name)!=name:
+                hint=self.label(line,lang.category(name),MUTED,12)
+                hint.place(x=177,y=0,width=110,relheight=1)
+                key.bind("<KeyRelease>",lambda e:hint.config(text=lang.CATEGORIES.get(key.get(),"")))
             value=field(" ".join(exts))
             row=(line,key,value)
             rows.append(row)
             def remove():
                 rows.remove(row)
                 line.destroy()
-            self.button(line,"移除",remove,PAPER,"#FF9BA8" if self.dark else "#AA3D4D",6).pack(side="right")
-            value.pack(side="left",padx=(187,6),fill="both",expand=True)
+            self.button(line,tr('移除', 'Remove'),remove,PAPER,"#FF9BA8" if self.dark else "#AA3D4D",6).pack(side="right")
+            value.pack(side="left",padx=(tr(187,290),6),fill="both",expand=True)
             if focus:
                 win.update_idletasks()
                 canvas.yview_moveto(1)
@@ -1093,19 +1127,29 @@ class App:
 
         bar=self.box(win,BG)
         bar.pack(before=area,fill="x",padx=24,pady=(10,0))
-        self.label(bar,"分类模板",MUTED,14,True).pack(side="left")
-        chosen=tk.StringVar(win,"当前规则")
+        self.label(bar,tr('分类模板', 'Template'),MUTED,14,True).pack(side="left")
+        chosen=tk.StringVar(win,tr('当前规则', 'Current rules'))
         selector=ttk.Combobox(bar,textvariable=chosen,state="readonly",width=15,font=self.font)
         selector.pack(side="left",padx=10)
         use_words=tk.BooleanVar(win,bool(core.KEYWORDS))
         words=dict(core.KEYWORDS)
-        def refresh_choices():
-            selector["values"]=["当前规则"]+[t["name"] for t in templates.list_templates()]
+        template_ids={}
+        def refresh_choices(builtin_only=False):
+            template_ids.clear()
+            template_ids[tr("当前规则","Current rules")]=None
+            items=({"name":k,"builtin":True} for k in templates.PRESETS) if builtin_only else templates.list_templates()
+            for item in items:
+                key=item["name"]
+                label=tr(key,lang.TEMPLATES[key]) if item["builtin"] else key
+                while label in template_ids:
+                    label+=" *"
+                template_ids[label]=key
+            selector["values"]=list(template_ids)
         def choose(event=None):
             nonlocal words
             try:
-                name=chosen.get()
-                if name=="当前规则":
+                name=template_ids[chosen.get()]
+                if name is None:
                     rules,words=core.RULES,dict(core.KEYWORDS)
                 else:
                     rules=templates.preview(name)
@@ -1113,57 +1157,57 @@ class App:
                 populate(rules)
                 use_words.set(bool(words))
             except (ValueError,OSError) as exc:
-                messagebox.showerror("模板不可用",str(exc),parent=win)
+                messagebox.showerror(tr('模板不可用', 'Template unavailable'),str(exc),parent=win)
         def draft():
             items=[(k.get(),v.get()) for _,k,v in rows]
             keys=templates.clean_keywords(words if use_words.get() else {},core.validate(items))
             return items,keys
         def store():
-            name=simpledialog.askstring("另存模板","输入新模板名称",parent=win)
+            name=simpledialog.askstring(tr('另存模板', 'Save as template'),tr('输入新模板名称', 'New template name'),parent=win)
             if not name:
                 return
             try:
                 name=name.strip()
-                if name in selector["values"]:
-                    raise ValueError("已有同名模板，请换个名称。")
+                if name in template_ids or name in template_ids.values():
+                    raise ValueError(tr('已有同名模板，请换个名称。', 'Name already in use. Choose another.'))
                 items,keys=draft()
                 templates.save_template(name,items,keywords=keys,fill_defaults=False)
                 refresh_choices()
                 chosen.set(name)
             except (OSError,ValueError) as exc:
-                messagebox.showerror("未保存模板",str(exc),parent=win)
+                messagebox.showerror(tr('未保存模板', 'Could not save template'),str(exc),parent=win)
         try:
             refresh_choices()
         except (OSError,ValueError) as exc:
-            selector["values"]=["当前规则",*templates.PRESETS]
-            messagebox.showwarning("自定义模板不可用",str(exc),parent=win)
+            refresh_choices(True)
+            messagebox.showwarning(tr('自定义模板不可用', 'Custom templates unavailable'),str(exc),parent=win)
         selector.bind("<<ComboboxSelected>>",choose)
-        tk.Checkbutton(bar,text="文件名关键词优先",variable=use_words,bg=BG,fg=INK,
+        tk.Checkbutton(bar,text=tr('文件名关键词优先', 'Prefer name keywords'),variable=use_words,bg=BG,fg=INK,
                        selectcolor=PAPER,activebackground=BG,activeforeground=INK,
                        font=self.small).pack(side="left")
-        self.button(bar,"另存模板",store,SOFT,BLUE).pack(side="right")
+        self.button(bar,tr('另存模板', 'Save as template'),store,SOFT,BLUE).pack(side="right")
         def reset():
-            chosen.set("日常")
+            chosen.set(tr("日常","Everyday"))
             choose()
         def save():
             try:
                 items,keys=draft()
                 core.save_rules(items,keys)
                 if self.task:
-                    self.stop_task("分类已更新，定时任务已停止")
+                    self.stop_task(tr('分类已更新，定时任务已停止', 'Rules updated. Schedule stopped.'))
             except (ValueError,OSError) as error:
-                messagebox.showerror("暂未保存",str(error),parent=win)
+                messagebox.showerror(tr('暂未保存', 'Could not save'),str(error),parent=win)
                 return
             win.destroy()
             if self.plan:
                 self.chosen.clear()
                 self.render()
-                self.load(self.plan.root,"规则已保存，请重新勾选文件")
+                self.load(self.plan.root,tr('规则已保存，请重新勾选文件', 'Rules saved. Select files again.'))
 
         populate(core.RULES)
-        self.button(footer,"恢复默认",reset,PAPER,MUTED).pack(side="left",padx=12,pady=13)
-        self.button(footer,"保存并预览",save,ACCENT,ACCENT_FG).pack(side="right",padx=(4,22))
-        self.button(footer,"取消",win.destroy).pack(side="right")
+        self.button(footer,tr('恢复默认', 'Reset'),reset,PAPER,MUTED).pack(side="left",padx=12,pady=13)
+        self.button(footer,tr('保存并预览', 'Save and preview'),save,ACCENT,ACCENT_FG).pack(side="right",padx=(4,22))
+        self.button(footer,tr('取消', 'Cancel'),win.destroy).pack(side="right")
         win.bind("<Escape>",lambda e:win.destroy())
         return win
 
@@ -1174,18 +1218,18 @@ class App:
             return
         folder=self.plan.root
         win=tk.Toplevel(self.root)
-        win.title("CleanDesk   ·   重复文件")
+        win.title(tr('CleanDesk   ·   重复文件', 'CleanDesk   ·   Duplicates'))
         win.configure(bg=BG)
         win.geometry(f"{min(800,win.winfo_screenwidth()-48)}x{min(565,win.winfo_screenheight()-100)}")
         win.transient(self.root)
         win.grab_set()
-        self.label(win,"重复文件",size=22,bold=True).pack(anchor="w",padx=22,pady=(17,4))
+        self.label(win,tr('重复文件', 'Duplicates'),size=22,bold=True).pack(anchor="w",padx=22,pady=(17,4))
         self.label(win,self.shorten(str(folder),670,True),MUTED,13).pack(anchor="w",padx=22)
-        status=self.label(win,"正在核对当前层已分类的非空文件…",BLUE,14,True)
+        status=self.label(win,tr('正在核对当前层已分类的非空文件…', 'Comparing nonempty files in this folder…'),BLUE,14,True)
         status.pack(anchor="w",padx=22,pady=12)
         bottom=self.box(win,PAPER)
         bottom.pack(side="bottom",fill="x")
-        self.label(win,"点击文件行切换保留或暂存。每组至少留一份。暂存不会释放磁盘空间。",MUTED,13).pack(side="bottom",anchor="w",padx=22,pady=12)
+        self.label(win,tr('点击文件行切换保留或暂存。每组至少留一份。暂存不会释放磁盘空间。', 'Click a row to keep or stage a copy. Keep at least one per group. Staging does not free space.'),MUTED,13).pack(side="bottom",anchor="w",padx=22,pady=12)
         frame=self.box(win,PAPER)
         frame.pack(fill="both",expand=True,padx=22)
         style=ttk.Style(win)
@@ -1195,7 +1239,7 @@ class App:
         style.map("Dup.Treeview",background=[("selected",SOFT)],foreground=[("selected",INK)])
         tree=ttk.Treeview(frame,columns=("group","name","size","move"),show="headings",
                           selectmode="none",style="Dup.Treeview")
-        for col,title,width in [("group","组别",75),("name","文件名",390),("size","大小",105),("move","处理方式",118)]:
+        for col,title,width in [("group",tr('组别', 'Group'),75),("name",tr('文件名', 'File name'),390),("size",tr('大小', 'Size'),105),("move",tr('处理方式', 'Action'),118)]:
             tree.heading(col,text=title,anchor="w")
             tree.column(col,width=width,stretch=col=="name",anchor="w")
         sy=ttk.Scrollbar(frame,command=tree.yview)
@@ -1226,8 +1270,8 @@ class App:
                 if move:
                     size+=item.signature[2]
                 tree.item(key,values=(f"  {number}",item.name,display_size(item.signature[2]),
-                                      "移至暂存" if move else "保留原位"),tags=("move" if move else "keep",))
-            status.config(text=f"发现 {len(groups)} 组重复文件    ·    已选 {len(chosen)} 份副本    ·    {display_size(size)}")
+                                      tr('移至暂存', 'Stage') if move else tr('保留原位', 'Keep')),tags=("move" if move else "keep",))
+            status.config(text=tr('发现 {} 组重复文件    ·    已选 {} 份副本    ·    {}', '{} groups   ·   {} copies selected   ·   {}').format(len(groups), len(chosen), display_size(size)))
             action.config(state="normal" if chosen else "disabled")
 
         def click(e):
@@ -1238,7 +1282,7 @@ class App:
             if item.name in chosen:
                 chosen.remove(item.name)
             elif all(i.name in chosen or i==item for i in groups[number-1]):
-                messagebox.showinfo("保留一份","请先点击同组另一份副本，将它改为保留原位。",parent=win)
+                messagebox.showinfo(tr('保留一份', 'Keep one copy'),tr('请先点击同组另一份副本，将它改为保留原位。', 'Choose another copy to keep first.'),parent=win)
                 return
             else:
                 chosen.add(item.name)
@@ -1264,17 +1308,17 @@ class App:
                 return
             result=q.get()
             if isinstance(result,Exception):
-                messagebox.showerror("操作中断",str(result),parent=win)
+                messagebox.showerror(tr('操作中断', 'Operation interrupted'),str(result),parent=win)
                 win.destroy()
                 if moving:
-                    self.load(folder,"请检查文件和撤销记录")
+                    self.load(folder,tr('请检查文件和撤销记录', 'Check files and undo history'))
                 return
             if moving:
                 total,errors=result
                 win.destroy()
-                self.load(folder,f"已暂存 {total} 份副本，可撤销")
+                self.load(folder,tr('已暂存 {} 份副本，可撤销', 'Staged {} copies. Undo is available.').format(total))
                 if errors:
-                    messagebox.showwarning("部分副本未移动","\n".join(errors[:5]),parent=self.root)
+                    messagebox.showwarning(tr('部分副本未移动', 'Some copies were not moved'),"\n".join(errors[:5]),parent=self.root)
                 return
             plan,(groups,errors)=result
             width=390
@@ -1288,28 +1332,28 @@ class App:
             tree.column("name",width=width,minwidth=width)
             update()
             if not groups:
-                status.config(text="当前扫描范围内未发现重复文件")
+                status.config(text=tr('当前扫描范围内未发现重复文件', 'No duplicates found'))
             if errors:
-                messagebox.showwarning("部分文件未能核对","\n".join(errors[:5]),parent=win)
+                messagebox.showwarning(tr('部分文件未能核对', 'Some files could not be checked'),"\n".join(errors[:5]),parent=win)
 
         def apply():
             nonlocal moving
             if not chosen or moving:
                 return
             target=folder/core.BOX/core.STAGING
-            if not messagebox.askokcancel("确认移动副本",f"将 {len(chosen)} 份副本移到下列位置？\n\n{target}\n\n可在主窗口撤销。暂存不释放空间。",parent=win,default="cancel"):
+            if not messagebox.askokcancel(tr('确认移动副本', 'Stage copies'),tr('将 {} 份副本移到下列位置？\n\n{}\n\n可在主窗口撤销。暂存不释放空间。', 'Move {} copies to this folder?\n\n{}\n\nYou can undo this. Staging does not free space.').format(len(chosen), target),parent=win,default="cancel"):
                 return
             moving=True
             action.config(state="disabled")
             cancel.config(state="disabled")
-            status.config(text="正在重新核对内容并暂存，请稍候…")
+            status.config(text=tr('正在重新核对内容并暂存，请稍候…', 'Checking contents again and staging copies…'))
             work(lambda:core.stage(plan,groups,chosen))
 
         tree.bind("<Button-1>",click)
-        action=self.button(bottom,"暂存所选副本",apply,ACCENT,ACCENT_FG)
+        action=self.button(bottom,tr('暂存所选副本', 'Stage selected'),apply,ACCENT,ACCENT_FG)
         action.config(state="disabled")
         action.pack(side="right",padx=(8,22),pady=12)
-        cancel=self.button(bottom,"关闭",close)
+        cancel=self.button(bottom,tr('关闭', 'Close'),close)
         cancel.pack(side="right")
         win.protocol("WM_DELETE_WINDOW",close)
         win.bind("<Escape>",lambda e:close())
@@ -1345,10 +1389,10 @@ class App:
         selected=self.chosen.copy()
         ordered=core.Plan(self.plan.root,self.plan.identity,self.filtered(),self.plan.ignored)
         if rename and not selected:
-            messagebox.showinfo("批量重命名","请先勾选文件。",parent=self.root)
+            messagebox.showinfo(tr('批量重命名', 'Rename'),tr('请先勾选文件。', 'Select files first.'),parent=self.root)
             return
         logs=[] if rename else core.activity(self.plan)
-        title="批量重命名" if rename else "操作历史"
+        title=tr('批量重命名', 'Rename') if rename else tr('操作历史', 'History')
         win=tk.Toplevel(self.root)
         win.title("CleanDesk   ·   "+title)
         win.transient(self.root)
@@ -1370,7 +1414,7 @@ class App:
                         foreground=INK,rowheight=33,borderwidth=0)
         style.configure("Log.Treeview.Heading",font=self.bold,foreground=MUTED,background=BG,borderwidth=0,relief="flat",padding=(8,6))
         style.map("Log.Treeview",background=[("selected",SOFT)],foreground=[("selected",INK)])
-        columns=("原文件名","新文件名") if rename else ("操作时间","操作","原位置","新位置")
+        columns=(tr('原文件名', 'Original name'),tr('新文件名', 'New name')) if rename else (tr('操作时间', 'Time'),tr('操作', 'Action'),tr('原位置', 'From'),tr('新位置', 'To'))
         tree=ttk.Treeview(view,columns=columns,show="headings",style="Log.Treeview")
         for name,width in zip(columns,[360,360] if rename else [167,100,205,335]):
             tree.heading(name,text=name,anchor="w")
@@ -1393,43 +1437,43 @@ class App:
                     tree.column(name,minwidth=max(width,tree.column(name,"minwidth")))
 
         if not rename:
-            fill(logs)
-            status.config(text=f"当前目录最近 {len(logs)} 条记录（最多 500 条） · 从 0.7 版开始记录，按文件列出。")
-            self.button(footer,"关闭",win.destroy,ACCENT,ACCENT_FG).pack(side="right",padx=22,pady=12)
+            fill([(date,lang.action_name(action),src,dst) for date,action,src,dst in logs])
+            status.config(text=tr('当前目录最近 {} 条记录（最多 500 条） · 从 0.7 版开始记录，按文件列出。', 'Showing the latest {} operations for this folder (up to 500).').format(len(logs)))
+            self.button(footer,tr('关闭', 'Close'),win.destroy,ACCENT,ACCENT_FG).pack(side="right",padx=22,pady=12)
             def undo_last():
                 win.destroy()
                 self.run(True)
             if self.recent:
-                self.button(footer,"撤销最近一批",undo_last,SOFT,BLUE).pack(side="right")
+                self.button(footer,tr('撤销最近一批', 'Undo last batch'),undo_last,SOFT,BLUE).pack(side="right")
             return win
 
-        prefix=tk.StringVar(win,"资料")
+        prefix=tk.StringVar(win,tr('资料', 'File'))
         start=tk.StringVar(win,"1")
-        for text,var,width in [("前缀",prefix,23),("起始号",start,8)]:
+        for text,var,width in [(tr('前缀', 'Prefix'),prefix,23),(tr('起始号', 'Start at'),start,8)]:
             self.label(fields,text,MUTED,13).pack(side="left")
             box=tk.Entry(fields,textvariable=var,width=width,font=self.font,bg=PAPER,fg=INK,selectbackground=SOFT,selectforeground=INK,
                          insertbackground=INK,relief="flat",highlightthickness=1,
                          highlightbackground=LINE,highlightcolor=BLUE)
             box.pack(side="left",padx=(8,18),ipady=6)
-        self.label(fields,"保留扩展名，按预览顺序编号",MUTED,13).pack(side="left")
+        self.label(fields,tr('保留扩展名，按预览顺序编号', 'Keep extensions and use preview order'),MUTED,13).pack(side="left")
         preview={}
         def apply():
-            if not preview or not messagebox.askokcancel("确认重命名",
-                    f"按预览修改 {action_count()} 个文件名？\n文件位置不变，可按批撤销。",
+            if not preview or not messagebox.askokcancel(tr('确认重命名', 'Confirm rename'),
+                    tr('按预览修改 {} 个文件名？\n文件位置不变，可按批撤销。', 'Rename {} files as shown?\nFiles stay in place. You can undo this batch.').format(action_count()),
                     parent=win,default="cancel"):
                 return
             try:
                 total,errors=core.rename_selected(ordered,selected,prefix.get(),int(start.get()),preview)
             except (ValueError,OSError) as err:
-                messagebox.showwarning("请重新检查",str(err),parent=win)
+                messagebox.showwarning(tr('请重新检查', 'Check the preview'),str(err),parent=win)
                 refresh()
                 return
             win.destroy()
             if self.task and self.task.folder==self.plan.root:
-                self.stop_task("重命名后已停止定时任务")
-            self.load(self.plan.root,f"已重命名 {total} 个文件")
+                self.stop_task(tr('重命名后已停止定时任务', 'Schedule stopped after renaming'))
+            self.load(self.plan.root,tr('已重命名 {} 个文件', 'Renamed {} files').format(total))
             if errors:
-                messagebox.showwarning("部分文件未更名","\n".join(errors[:5]),parent=self.root)
+                messagebox.showwarning(tr('部分文件未更名', 'Some files could not be renamed'),"\n".join(errors[:5]),parent=self.root)
         def action_count():
             return sum(k.casefold()!=v.casefold() for k,v in preview.items())
         def refresh(*args):
@@ -1437,16 +1481,16 @@ class App:
             preview={}
             try:
                 if not start.get().isdecimal() or len(start.get())>6:
-                    raise ValueError("起始号请输入 1–6 位数字。")
+                    raise ValueError(tr('起始号请输入 1–6 位数字。', 'Enter a starting number with 1–6 digits.'))
                 preview=core.propose(ordered,selected,prefix.get(),int(start.get()))
-                status.config(text=f"将重命名 {action_count()} 项  ·  同名项保持原样",fg=BLUE)
+                status.config(text=tr('将重命名 {} 项  ·  同名项保持原样', '{} to rename   ·   Unchanged names skipped').format(action_count()),fg=BLUE)
             except (ValueError,OSError) as err:
                 status.config(text=self.shorten(str(err),650),fg=COLORS["演示"])
             fill(list(preview.items()))
             go.config(state="normal" if action_count() else "disabled")
-        go=self.button(footer,"确认重命名",apply,ACCENT,ACCENT_FG)
+        go=self.button(footer,tr('确认重命名', 'Rename'),apply,ACCENT,ACCENT_FG)
         go.pack(side="right",padx=22,pady=12)
-        self.button(footer,"取消",win.destroy).pack(side="right")
+        self.button(footer,tr('取消', 'Cancel'),win.destroy).pack(side="right")
         prefix.trace_add("write",refresh)
         start.trace_add("write",refresh)
         refresh()
@@ -1460,24 +1504,24 @@ class App:
             return
         self.busy=True
         try:
-            action="撤销" if revert else "整理"
+            action=tr('撤销', 'Undo') if revert else tr('整理', 'Organize')
             folder=self.plan.root
-            text=(f"撤销最近一批操作，恢复 {count} 个文件的原名和位置？" if revert
-                  else f"将选中的 {count} 个文件移入「{core.BOX}」下的分类文件夹？")
-            if not messagebox.askokcancel("确认"+action,text+"\n\n"+str(folder)+
-                     "\n\n已有同名文件或文件发生变动时会跳过，不会覆盖。",parent=self.root,default="cancel"):
+            text=(tr('撤销最近一批操作，恢复 {} 个文件的原名和位置？', 'Restore the original names and locations of {} files?').format(count) if revert
+                  else tr('将选中的 {} 个文件移入「{}」下的分类文件夹？', 'Move {} selected files into category folders under “{}”?').format(count, core.BOX))
+            if not messagebox.askokcancel(tr('确认', 'Confirm ')+action,text+"\n\n"+str(folder)+
+                     tr('\n\n已有同名文件或文件发生变动时会跳过，不会覆盖。', '\n\nExisting destinations and changed files will be skipped.'),parent=self.root,default="cancel"):
                 return
             self.root.configure(cursor="watch")
             self.root.update_idletasks()
             if revert:
                 if self.task and self.task.folder==folder:
-                    self.stop_task("撤销时已停止定时任务")
+                    self.stop_task(tr('撤销时已停止定时任务', 'Undo stopped the schedule'))
                 total,errors=core.undo(self.plan,self.recent)
             else:
                 total,errors=core.organize(self.plan,self.chosen)
-            msg=f"已{action} {total} 个文件"
+            msg=tr('已{} {} 个文件', '{}   ·   {} files').format(action, total)
             if errors:
-                msg+=f"   ·   {len(errors)} 项未移动"
+                msg+=tr('   ·   {} 项未移动', '   ·   {} skipped').format(len(errors))
             self.load(folder,msg)
             if errors:
                 messagebox.showwarning(msg,"\n".join(errors[:5])[:720],parent=self.root)
@@ -1498,15 +1542,16 @@ if __name__ == "__main__":
                 raise
             sys.exit(1)
         sys.exit(0)
+    lang.load(core.STATE)
     window=tk.Tk()
     try:
         core.prepare_demo()
     except OSError as error:
-        messagebox.showwarning("示例目录不可用",str(error),parent=window)
+        messagebox.showwarning(tr('示例目录不可用', 'Demo unavailable'),str(error),parent=window)
     try:
         core.load_rules()
     except (ValueError,OSError) as error:
         core.RULES.clear()
-        messagebox.showwarning("无法读取分类",f"{error}\n已暂停分类。请打开分类管理，恢复默认或重设规则。",parent=window)
+        messagebox.showwarning(tr('无法读取分类', 'Cannot read rules'),tr('{}\n已暂停分类。请打开分类管理，恢复默认或重设规则。', '{}\nSorting paused. Open Rules to reset or edit them.').format(error),parent=window)
     App(window)
     window.mainloop()

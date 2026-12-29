@@ -1,4 +1,5 @@
 """智能分类模板：内置预览、自定义模板，以及只读推荐。预览和推荐都不改用户文件。"""
+from languages import tr
 from pathlib import Path
 import json
 import os
@@ -53,9 +54,9 @@ def check_name(name):
     if (not isinstance(name, str) or not organizer.plain_name(name) or name != name.strip()
             or not 1 <= len(name) <= 24 or re.search(r'[<>:"/\\|?*\x00-\x1f]', name)
             or name.split(".")[0].rstrip().upper() in organizer.RESERVED):
-        raise ValueError(f"模板名「{name}」无效。请用 1–24 个字符，避开路径、首尾空格和系统保留名。")
+        raise ValueError(tr('模板名「{}」无效。请用 1–24 个字符，避开路径、首尾空格和系统保留名。', 'Invalid template name “{}”. Use 1–24 characters without paths, outer spaces or reserved names.').format(name))
     if name in PRESETS:
-        raise ValueError(f"「{name}」是内置模板，请换一个名称。")
+        raise ValueError(tr('「{}」是内置模板，请换一个名称。', '“{}” is a built-in template. Choose another name.').format(name))
     return name
 
 
@@ -96,16 +97,16 @@ def custom_templates():
     except FileNotFoundError:
         return {}
     except (OSError, ValueError) as exc:
-        raise ValueError("自定义模板无法读取，请检查本机配置。") from exc
+        raise ValueError(tr('自定义模板无法读取，请检查本机配置。', 'Cannot read saved templates. Check local settings.')) from exc
     if not isinstance(data, dict):
-        raise ValueError("自定义模板格式错误")
+        raise ValueError(tr('自定义模板格式错误', 'Invalid template data'))
     result = {}
     for name, item in data.items():
         if not isinstance(item, dict):
-            raise ValueError("自定义模板格式错误")
+            raise ValueError(tr('自定义模板格式错误', 'Invalid template data'))
         rows = item.get("rows")
         if not isinstance(rows, list) or any(not isinstance(row, list) or len(row) != 2 for row in rows):
-            raise ValueError("自定义模板格式错误")
+            raise ValueError(tr('自定义模板格式错误', 'Invalid template data'))
         result[name] = {
             "description": item.get("description") or "",
             "rows": [(row[0], row[1]) for row in rows],
@@ -143,7 +144,7 @@ def lookup(name):
         }
     custom = custom_templates()
     if name not in custom:
-        raise ValueError(f"没有名为「{name}」的模板")
+        raise ValueError(tr('没有名为「{}」的模板', 'Template “{}” not found').format(name))
     item = custom[name]
     rows = merge_defaults(item["rows"]) if item["fill_defaults"] else list(item["rows"])
     return {
@@ -186,7 +187,7 @@ def clean_keywords(keywords, rules):
     if not keywords:
         return cleaned
     if not isinstance(keywords, dict):
-        raise ValueError("关键词配置无效")
+        raise ValueError(tr('关键词配置无效', 'Invalid keyword settings'))
     return {group:list(words) for group, words in organizer.validated_keywords(keywords, rules).items()}
 
 
@@ -231,7 +232,7 @@ def save_template(name, rows, description="", keywords=None, fill_defaults=True)
     rules = organizer.validate(rows)
     stored = custom_templates()
     if name not in stored and len(stored) >= MAX_CUSTOM:
-        raise ValueError(f"自定义模板最多 {MAX_CUSTOM} 个，请先删除不用的模板。")
+        raise ValueError(tr('自定义模板最多 {} 个，请先删除不用的模板。', 'You can save up to {} templates. Delete an unused one first.').format(MAX_CUSTOM))
     cleaned_keywords = clean_keywords(keywords, rules)
     stored[name] = {
         "description": description.strip() if isinstance(description, str) else "",
@@ -250,10 +251,10 @@ def save_current(name, description=""):
 
 def delete_template(name):
     if name in PRESETS:
-        raise ValueError("内置模板不能删除")
+        raise ValueError(tr('内置模板不能删除', 'Built-in templates cannot be deleted.'))
     stored = custom_templates()
     if name not in stored:
-        raise ValueError(f"没有名为「{name}」的模板")
+        raise ValueError(tr('没有名为「{}」的模板', 'Template “{}” not found').format(name))
     del stored[name]
     if stored:
         write_custom(stored)
@@ -261,7 +262,7 @@ def delete_template(name):
         try:
             store_path().unlink(missing_ok=True)
         except OSError as exc:
-            raise OSError("无法删除自定义模板配置") from exc
+            raise OSError(tr('无法删除自定义模板配置', 'Cannot delete template data')) from exc
     return True
 
 

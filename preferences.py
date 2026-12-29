@@ -1,4 +1,5 @@
 """用户主动开启的登录启动项，只影响当前 Windows 用户。"""
+from languages import tr
 import os
 from pathlib import Path
 import sys
@@ -15,10 +16,10 @@ def command():
         exe = Path(sys.executable).with_name("pythonw.exe")
         script = HOME / "Background.pyw"
         if not exe.is_file() or not script.is_file():
-            raise OSError("请确认已安装 Windows Python，并完整解压程序。")
+            raise OSError(tr('请确认已安装 Windows Python，并完整解压程序。', 'Install Python for Windows and extract all program files.'))
         cmd = f'"{exe}" "{script}"'
     if len(cmd) > 259:
-        raise OSError("路径过长，请将程序放在较短路径下。")
+        raise OSError(tr('路径过长，请将程序放在较短路径下。', 'Move the program to a shorter path.'))
     return cmd
 
 
@@ -32,14 +33,14 @@ def startup_state():
     except FileNotFoundError:
         return False
     if kind != winreg.REG_SZ or value != command():
-        raise OSError("已有其他路径的 CleanDesk 启动项，请先在旧版中关闭。")
+        raise OSError(tr('已有其他路径的 CleanDesk 启动项，请先在旧版中关闭。', 'A different installation already starts at login. Disable it there first.'))
     return True
 
 
 def set_startup(enabled):
     current = startup_state()
     if current is None:
-        raise OSError("登录启动仅支持 Windows。")
+        raise OSError(tr('登录启动仅支持 Windows。', 'Start at login requires Windows.'))
     if current == enabled:
         return
     import winreg

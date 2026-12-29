@@ -1,4 +1,5 @@
 """Windows 通知区域图标。使用 Tk 主线程的 Windows 消息循环。"""
+from languages import tr
 import ctypes as c
 from ctypes import wintypes as w
 from collections import deque
@@ -54,11 +55,11 @@ class Tray:
         self.data.id=1
         self.data.flags=7
         self.data.callback=MSG
-        self.data.tip="CleanDesk  ·  点击显示窗口"
+        self.data.tip=tr('CleanDesk  ·  点击显示窗口', 'CleanDesk  ·  Click to restore')
         self.root=root
         if not self.add():
             self.close()
-            raise OSError("系统无法添加托盘图标")
+            raise OSError(tr('系统无法添加托盘图标', 'Could not create tray icon'))
 
     def add(self):
         top=parent(self.root.winfo_id(),2)
