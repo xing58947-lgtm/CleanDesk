@@ -2,7 +2,11 @@
 
 给 Windows 用户的中文文件整理工具。选一个文件夹，预览每个文件将移到哪里，勾选后再确认。整理结果保存在原目录的「CleanDesk 归档」中，可按批次撤销。
 
-**1.1.0-rc.2 发布候选版** · Windows 10 / 11 · Python 3.10+ · 本地运行，无需账号
+**1.1.0-rc.2 发布候选版** · Windows 10 / 11 x64 · 本地运行，无需账号
+
+**[下载 Windows 免安装版（ZIP）](https://github.com/xing58947-lgtm/CleanDesk/releases/download/v1.1.0-rc.2/CleanDesk-Windows-x64.zip)** · [版本说明与校验值](https://github.com/xing58947-lgtm/CleanDesk/releases/tag/v1.1.0-rc.2)
+
+解压后打开 `CleanDesk.exe`，无需安装 Python。当前候选版未签名，建议先在示例桌面试用。
 
 [下载源码 ZIP](https://github.com/xing58947-lgtm/CleanDesk/archive/refs/heads/main.zip) · [使用指南](docs/guide.md) · [反馈问题](https://github.com/xing58947-lgtm/CleanDesk/issues)
 
@@ -12,7 +16,7 @@
 
 ## 第一次使用
 
-1. 完整解压源码，双击 `Background.pyw`。如果没有打开窗口，双击 `Start.cmd` 查看提示。需要安装包含 Tkinter 和 SQLite 的 Python。
+1. 启动后先确认左上方显示「示例桌面」和「练习模式」。
 2. 在「示例桌面」取消勾选「续航对比.svg」，点击「整理所选」并核对确认框。打开目录，查看其余 7 个文件的去向。
 3. 点击「撤销上次」，确认 7 个文件都已回到原位。熟悉流程后再切换到自己的桌面。
 
@@ -42,4 +46,4 @@
 
 ## 开发
 
-运行 `python -m unittest discover -v` 测试。Windows 下可在新解压的目录中双击 `Build.cmd` 构建单文件程序。首次打包需要联网安装 PyInstaller，日常运行无需联网。
+从源码运行需要 Python 3.10+、Tkinter 和 SQLite。完整解压源码后双击 `Background.pyw` 或 `Start.cmd`。运行 `python -m unittest discover -v` 测试。Windows 下可在新解压的目录中双击 `Build.cmd` 构建单文件程序。首次打包需要联网安装 PyInstaller，日常运行无需联网。
