@@ -1,0 +1,6 @@
+* text=auto
+*.cmd text eol=crlf
+示例桌面/** -text
+*.png binary
+*.ico binary
+*.zip binary

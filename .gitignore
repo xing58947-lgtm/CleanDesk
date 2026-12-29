@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.sqlite3*
+CleanDesk 归档/
+.vscode/
+.venv/
+
+.build-env/
+dist/
+build/
+*.spec
